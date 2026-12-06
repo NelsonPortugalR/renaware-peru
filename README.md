@@ -123,6 +123,15 @@ recortan al ras y se agrandan sobre su mismo fondo, y **la franja del regalo va
 debajo como imagen, de lado a lado** (el regalo ya no se escribe). Una foto sin
 franjas (una composición cuadrada) va entera.
 
+**Un repuesto dice de qué equipo es** (6/12/2026): bajo la cabecera, una
+franja con la foto del equipo (de `cot_grupos.equipo`, sin su margen blanco) y
+«REPUESTO PARA / Aqua Nano CTU-500 / Filtro de agua». En un grupo con varios
+modelos va el del repuesto si su subgrupo o su nombre lo dice («Aqua CK II
+5000», «Modelo nuevo», «2da generación: Aero Quattro+» → «Aero Quattro+ ·
+Purificador de aire · 2da generación»); si no, van las fotos de todos. Las
+asas y perillas dicen «Ollas y sartenes Rena Ware». Sin foto de equipo (Door
+openers) y en los servicios no hay franja.
+
 La imagen se prepara sola apenas cambia algo, para que el celular abra sus
 opciones en el mismo toque; si el celular se niega (pasó mucho rato desde el
 toque), dice «La imagen ya está lista. Tu celular pide un toque más:» sobre el
@@ -201,7 +210,7 @@ valores comisionables. Los datos de `pruebas/datos.json` usan cifras inventadas.
 ## Pruebas
 
 ```
-node pruebas/prueba.js            # todo (unos 3 minutos; 604 verificaciones)
+node pruebas/prueba.js            # todo (unos 3 minutos; 609 verificaciones)
 SOLO=servicios node pruebas/prueba.js
 SOLO=inicial,cotizacion,video,permanencia node pruebas/prueba.js
 node pruebas/prueba.js capturas/  # además deja capturas

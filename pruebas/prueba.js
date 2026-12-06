@@ -272,6 +272,7 @@ async function repuestos() {
   const cr = await s.cot((m) => m.chip === "Precio Asesor" && /30104/.test(m.codigo));
   igual(cr && [cr.codigo, cr.puntos, cr.bloques.length], ["Cod. 30104", null, 1], "la cotización lo dice igual: con su código, sin cuotas y sin puntos");
   igual(cr && cr.bloques[0].filas.map((f) => f.t + " " + f.v).concat(cr.bloques[0].total.t + " " + cr.bloques[0].total.v), ["Precio al cliente S/ 24", "Tu ganancia S/ 6", "Precio asesor S/ 18"], "con el precio al cliente, la ganancia y el precio de asesor");
+  igual(cr && cr.equipo, { nombre: "Ollas y sartenes Rena Ware", sub: "Asas y perillas", fotos: 1 }, "y dice de qué es: las asas y perillas son de ollas, sartenes y tapas");
   await s.cerrarFicha();
   await s.fila("Cód. 30314").click(); await p.waitForTimeout(350);
   await s.pestana("Asesor");
@@ -297,6 +298,33 @@ async function repuestos() {
   ok(/No se encontró/.test(await s.texto(".empty-state")), "si no hay, lo dice");
   await p.locator(".search-clear").click(); await p.waitForTimeout(200);
   igual(await s.cuenta(".cat-sec"), 13, "al limpiar vuelve el catálogo");
+
+  titulo("Repuestos: la cotización dice de qué equipo es, con su foto (Nelson, 6/12/2026)");
+  // en un grupo con varios modelos, el del repuesto (por su subgrupo o su nombre); los Door openers no son de un equipo
+  const equipos = [["31010", "Aqua Nano CTU-500", "Filtro de agua"], ["30376", "Aero Quattro+", "Purificador de aire · 2da generación"],
+    ["30345", "Aero Quattro", "Purificador de aire · 1ra generación"], ["31806", "Aqua CK II 5000", "Filtro de agua"], ["30868", "Aqua CK 3000", "Filtro de agua"],
+    ["30337", "Botella filtrante", "Filtro de agua · 1ra generación"], ["31054", "Botella filtrante", "Filtro de agua · Modelo actual"],
+    ["30359", "Nutrex Juicer", "Extractor de jugo · Modelo nuevo"], ["30301", "Nutrex Juicer", "Extractor de jugo · Modelo antiguo"], ["30340", null, null]];
+  const vistos = [];
+  for (const [cod] of equipos) {
+    await s.fila("Cód. " + cod).click(); await p.waitForTimeout(350);
+    const m = await s.cot((c) => c.codigo === "Cod. " + cod);
+    vistos.push([cod, m && m.equipo ? m.equipo.nombre : null, m && m.equipo ? m.equipo.sub : null]);
+    if (m && m.equipo && m.equipo.fotos !== 1) vistos.push([cod, "con " + m.equipo.fotos + " fotos"]);
+    await s.cerrarFicha();
+  }
+  igual(vistos, equipos, "el equipo de cada repuesto y, si el grupo tiene varios modelos, el del repuesto (con una sola foto)");
+  await hojaDeCompartir(p);
+  await s.fila("Cód. 31010").click(); await p.waitForTimeout(350);
+  await p.locator(".modal-box .share-quote-btn").click(); await p.waitForTimeout(900);
+  const img = (await p.evaluate(() => window.__compartido)).pop();
+  igual([img && img.ancho, img && img.alto], [1080, 1350], "la imagen sigue del mismo tamaño");
+  ok(img && Math.abs(img.franja[0] - 234) < 6 && Math.abs(img.franja[1] - 241) < 6 && Math.abs(img.franja[2] - 253) < 6, "con la franja del equipo bajo la cabecera → " + JSON.stringify(img && img.franja));
+  await s.cerrarFicha();
+  await s.fila("Cód. 30340").click(); await p.waitForTimeout(350);
+  await p.locator(".modal-box .share-quote-btn").click(); await p.waitForTimeout(900);
+  const sin = (await p.evaluate(() => window.__compartido)).pop();
+  ok(sin && sin.franja.join() !== "234,241,253", "un Door opener va sin franja → " + JSON.stringify(sin && sin.franja));
   await s.fin("repuestos");
 }
 
@@ -1021,7 +1049,7 @@ const hojaDeCompartir = (pagina) => pagina.evaluate(() => {
     const f = window.__falla.shift();
     if (f) { const e = new Error(f); e.name = f; throw e; }
     const a = (d.files || [])[0], b = a ? await createImageBitmap(a) : null;
-    let tinta = 0, verde = 0, rojo = 0, borde = [], rojoBorde = 0;
+    let tinta = 0, verde = 0, rojo = 0, borde = [], rojoBorde = 0, franja = [];
     if (b) {
       const c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
       const g = c.getContext("2d"); g.drawImage(b, 0, 0);
@@ -1034,11 +1062,12 @@ const hojaDeCompartir = (pagina) => pagina.evaluate(() => {
       for (let i = 0; i < t.length; i += 4) { if (t[i + 1] > t[i] + 15 && t[i + 1] > t[i + 2] && t[i] < 90 && t[i + 1] < 130) v++; else if (t[i] > 130 && t[i + 1] < 80 && t[i + 2] < 90) r++; }
       verde = Math.round(v / (t.length / 4) * 1000) / 1000; rojo = Math.round(r / (t.length / 4) * 1000) / 1000;
       borde = Array.from(g.getImageData(6, 300, 1, 1).data).slice(0, 3);
+      franja = Array.from(g.getImageData(1060, 200, 1, 1).data).slice(0, 3);   // la franja del equipo de un repuesto, si la hay
       const col = g.getImageData(4, 0, 1, c.height).data;   // el borde izquierdo de la imagen, de arriba abajo: ¿llega ahí la franja roja del regalo?
       let rb = 0; for (let i = 0; i < col.length; i += 4) if (col[i] > 130 && col[i + 1] < 80 && col[i + 2] < 90) rb++;
       rojoBorde = Math.round(rb / c.height * 1000) / 1000;
     }
-    window.__compartido.push({ nombre: a ? a.name : "", tipo: a ? a.type : "", bytes: a ? a.size : 0, ancho: b ? b.width : 0, alto: b ? b.height : 0, cuantos: (d.files || []).length, tinta, verde, rojo, borde, rojoBorde });
+    window.__compartido.push({ nombre: a ? a.name : "", tipo: a ? a.type : "", bytes: a ? a.size : 0, ancho: b ? b.width : 0, alto: b ? b.height : 0, cuantos: (d.files || []).length, tinta, verde, rojo, borde, rojoBorde, franja });
   } });
 });
 async function cotizacion() {

@@ -1588,7 +1588,7 @@
     } catch (e) { return Promise.resolve(); }
   };
   var lienzoABlob = (c) => new Promise((res, rej) => { try { c.toBlob((b) => b ? res(b) : rej(new Error("sin imagen")), "image/png"); } catch (e) { rej(e); } });
-  var dibujarCotizacion = (m, foto) => {
+  var dibujarCotizacion = (m, foto, eqs) => {
     const W = 1080, H = 1350, M = 52, AN = W - 2 * M, PIE = 32;
     const C = { tinta: "#0f172a", texto: "#334155", suave: "#64748b", tenue: "#94a3b8", linea: "#e1e6ed", azul: "#1d4ed8", verde: "#047857", fondo: "#f5f7fb" };
     const lienzo = document.createElement("canvas");
@@ -1622,9 +1622,38 @@
       x.textAlign = "left";
       return w;
     };
+    // De qué equipo es un repuesto (6/12/2026; Nelson eligió esta entre tres): bajo la cabecera, una franja con la foto del
+    // equipo (sin su margen blanco, en un cuadro con su forma) y «REPUESTO PARA / Aqua Nano CTU-500 / Filtro de agua».
+    const eqFotos = m.equipo && eqs && eqs.length ? eqs.filter((im) => im && im.naturalWidth) : [];
+    const recorte = (im) => {   // el rectángulo donde está el equipo (lo que no es blanco), con un poco de aire
+      if (im.__rc) return im.__rc;
+      let rc = { sx: 0, sy: 0, sw: im.naturalWidth, sh: im.naturalHeight };
+      try {
+        const k = Math.min(1, 160 / Math.max(im.naturalWidth, im.naturalHeight)), cw = Math.max(1, Math.round(im.naturalWidth * k)), chh = Math.max(1, Math.round(im.naturalHeight * k));
+        const c = document.createElement("canvas"); c.width = cw; c.height = chh;
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cw, chh); g.drawImage(im, 0, 0, cw, chh);
+        const d = g.getImageData(0, 0, cw, chh).data;
+        let x0 = cw, y0 = chh, x1 = -1, y1 = -1;
+        for (let yy = 0; yy < chh; yy++) for (let xx = 0; xx < cw; xx++) {
+          const i = (yy * cw + xx) * 4;
+          if (d[i] < 236 || d[i + 1] < 236 || d[i + 2] < 236) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+        }
+        if (x1 > x0 && y1 > y0) {
+          x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(cw - 1, x1 + 2); y1 = Math.min(chh - 1, y1 + 2);
+          rc = { sx: x0 / k, sy: y0 / k, sw: (x1 - x0 + 1) / k, sh: (y1 - y0 + 1) / k };
+        }
+      } catch (e) {}
+      im.__rc = rc;
+      return rc;
+    };
+    const ponFoto = (im, bx, by, bw, bh) => {
+      const r = recorte(im), e = Math.min(bw / r.sw, bh / r.sh), w = r.sw * e, h2 = r.sh * e;
+      x.drawImage(im, r.sx, r.sy, r.sw, r.sh, bx + (bw - w) / 2, by + (bh - h2) / 2, w, h2);
+    };
     // Arriba, con la marca y la fecha, quién atiende: su nombre y su celular (Nelson, 21/11/2026). Si no se sabe, no va.
     const as = m.asesor || {}, quien = [as.nombre, as.celular ? "Cel. " + as.celular : ""].filter(Boolean).join("  \xB7  ");
     const CAB = quien ? 110 : 92;
+    const BH = eqFotos.length ? 214 : 0, Y0 = CAB + BH;   // la franja del equipo va bajo la cabecera; lo demás, debajo
     // La foto. Tres casos:
     //  · un producto sobre fondo blanco: se le quita el margen, para que el producto salga más grande;
     //  · la foto de un especial como las de Navidad, que trae arriba una franja con su número y el descuento y abajo otra con
@@ -1817,7 +1846,7 @@
     };
     // La foto es lo que más pesa: si con la letra normal no le queda alto suficiente (340 px a la de un producto; 560 a la de
     // un especial, que trae varios productos y la franja del regalo), lo de abajo se achica un poco.
-    const sitio = H - CAB - PIE, minFoto = fo ? (fo.tipo === "franjas" ? 560 : fo.tipo === "recortada" ? 340 : 400) : 0;
+    const sitio = H - Y0 - PIE, minFoto = fo ? (fo.tipo === "franjas" ? 560 : fo.tipo === "recortada" ? 340 : 400) : 0;
     let pasos = [], alto = 0;
     for (const k of [1, 0.95, 0.9, 0.85, 0.8, 0.75]) {
       pasos = componer(k); alto = pasos.reduce((n, q) => n + q.alto, 0);
@@ -1828,23 +1857,39 @@
     txt("RENA WARE", M, quien ? 50 : 59, F(800, 34), "#fff", { esp: 4 });
     txt(m.fecha, W - M, quien ? 49 : 58, F(600, 27), "#cbd5e1", { der: true });
     if (quien) { let ta = 29; while (ta > 20 && mide(quien, F(700, ta)) > AN) ta -= 1; txt(quien, M, 91, F(700, ta), "#e2e8f0"); }
+    if (BH) {   // la franja del equipo: sus fotos en cuadros blancos con su forma (un filtro, alto y angosto) y de quién es el repuesto
+      x.fillStyle = "#eaf1fd"; x.fillRect(0, CAB, W, BH);
+      const T = 178, ty = CAB + (BH - T) / 2;
+      let tx = M;
+      eqFotos.forEach((im) => {
+        const r = recorte(im), tw = Math.max(124, Math.min(eqFotos.length > 1 ? 190 : 250, Math.round((T - 24) * r.sw / r.sh) + 28));
+        caja(tx, ty, tw, T, 24); x.fillStyle = "#fff"; x.fill(); ponFoto(im, tx + 12, ty + 12, tw - 24, T - 24); tx += tw + 12;
+      });
+      const tx0 = tx + 20, anchoT = W - M - tx0, nomEq = m.equipo.nombre || "";
+      txt("REPUESTO PARA", tx0, CAB + 76, F(800, 25), C.azul, { esp: 2 });
+      let tn = 54;
+      while (tn > 34 && mide(nomEq, F(800, tn)) > anchoT) tn -= 2;
+      txt(partir(nomEq, F(800, tn), anchoT, 1)[0] || "", tx0, CAB + 76 + tn + 8, F(800, tn), C.tinta);
+      if (m.equipo.sub) txt(partir(m.equipo.sub, F(600, 30), anchoT, 1)[0] || "", tx0, CAB + 76 + tn + 8 + 44, F(600, 30), C.suave);
+      x.fillStyle = C.linea; x.fillRect(0, Y0 - 2, W, 2);
+    }
     const libre = sitio - alto;
     const pintar = (y) => pasos.forEach((q) => { q.pinta(y); y += q.alto; });
     if (libre < 0) {   // no debería pasar: si el contenido no entra ni con la letra más chica, se encoge entero
       const f = sitio / alto;
-      x.save(); x.translate(W * (1 - f) / 2, CAB); x.scale(f, f); pintar(0); x.restore();
+      x.save(); x.translate(W * (1 - f) / 2, Y0); x.scale(f, f); pintar(0); x.restore();
     } else if (fo && libre >= 150) {
       if (fo.tipo === "franjas") {
-        x.fillStyle = fo.fondo; x.fillRect(0, CAB, W, libre);   // el fondo del especial, de lado a lado
+        x.fillStyle = fo.fondo; x.fillRect(0, Y0, W, libre);   // el fondo del especial, de lado a lado
         let hb = 0;
         if (fo.regalo) {   // la franja del regalo, abajo y a todo el ancho
           hb = Math.min(Math.round(W * fo.regalo.sh / fo.regalo.sw), Math.round(libre * 0.36));
           const wb = hb * fo.regalo.sw / fo.regalo.sh;
-          x.drawImage(foto, fo.regalo.sx, fo.regalo.sy, fo.regalo.sw, fo.regalo.sh, (W - wb) / 2, CAB + libre - hb, wb, hb);
+          x.drawImage(foto, fo.regalo.sx, fo.regalo.sy, fo.regalo.sw, fo.regalo.sh, (W - wb) / 2, Y0 + libre - hb, wb, hb);
         }
         const padX = 24, padY = 14, hp = libre - hb;
         const e = Math.min((W - 2 * padX) / fo.sw, (hp - 2 * padY) / fo.sh, 2.6);
-        const w = fo.sw * e, h2 = fo.sh * e, fx = (W - w) / 2, fy = CAB + (hp - h2) / 2;
+        const w = fo.sw * e, h2 = fo.sh * e, fx = (W - w) / 2, fy = Y0 + (hp - h2) / 2;
         x.drawImage(foto, fo.sx, fo.sy, fo.sw, fo.sh, fx, fy, w, h2);
         // Lo que colgaba de la franja de arriba (el adorno con el descuento y su sombra) queda como una manchita suelta en el
         // borde: se borra. Es «suelto» lo que empieza pegado arriba y se acaba enseguida; un producto sigue hacia abajo.
@@ -1865,16 +1910,16 @@
         } catch (e2) {}
       } else {
         const pad = fo.tipo === "recortada" ? 26 : 20, e = Math.min((W - 2 * pad) / fo.sw, (libre - 2 * pad) / fo.sh, 2.6);
-        const w = fo.sw * e, h2 = fo.sh * e, fx = (W - w) / 2, fy = CAB + (libre - h2) / 2;
+        const w = fo.sw * e, h2 = fo.sh * e, fx = (W - w) / 2, fy = Y0 + (libre - h2) / 2;
         if (fo.tipo === "recortada") x.drawImage(foto, fo.sx, fo.sy, fo.sw, fo.sh, fx, fy, w, h2);
         else { x.save(); caja(fx, fy, w, h2, 22); x.clip(); x.drawImage(foto, fo.sx, fo.sy, fo.sw, fo.sh, fx, fy, w, h2); x.restore(); }
       }
-      x.fillStyle = C.linea; x.fillRect(0, CAB + libre - 2, W, 2);
-      pintar(CAB + libre);
-    } else pintar(CAB + Math.round(libre / 2));   // sin foto: el contenido va centrado
+      x.fillStyle = C.linea; x.fillRect(0, Y0 + libre - 2, W, 2);
+      pintar(Y0 + libre);
+    } else pintar(Y0 + Math.round(libre / 2));   // sin foto: el contenido va centrado
     return lienzo;
   };
-  var ProductModal = ({ product, bonoInfo, cartQty, imageOverrides, videoLinks, metas, reglasLista, textoVideo, notaGrupo, onAdd, onSub, onRemove, onViewCart, onClose }) => {
+  var ProductModal = ({ product, bonoInfo, cartQty, imageOverrides, videoLinks, metas, reglasLista, textoVideo, notaGrupo, equipo, onAdd, onSub, onRemove, onViewCart, onClose }) => {
     const [modo, setModo] = useState("cliente");
     const [playing, setPlaying] = useState(false);
     const [payState, setPayState] = useState(null);
@@ -1910,6 +1955,21 @@
       im.src = url;
       return () => { cancelled = true; };
     }, [product, imageOverrides]);
+    const eqImgsRef = useRef([]), eqEspera = useRef(null);
+    const claveEq = equipo ? equipo.fotos.map((f) => f.foto).join(",") : "";
+    useEffect(() => {
+      eqImgsRef.current = []; eqEspera.current = null;
+      if (!claveEq) return;
+      let cancelled = false;
+      eqEspera.current = Promise.all(equipo.fotos.map((f) => new Promise((res) => {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        im.onload = () => res(im);
+        im.onerror = () => res(null);
+        im.src = rutaFoto(f.foto);
+      }))).then((r) => { if (!cancelled) { eqImgsRef.current = r.filter(Boolean); setFotoLista((n) => n + 1); } });
+      return () => { cancelled = true; };
+    }, [claveEq]);
     if (!product) return null;
     const esCat = !!product.esCat;     // repuesto o servicio: ficha corta, sin cuotas ni puntos
     const permiteAuto = (!reglasLista || reglasLista.autocompra !== false) && !(product.esServicio && product.autoPrice == null);
@@ -1936,6 +1996,7 @@
       const fm = formatMoney;
       const m = { fecha: fechaHoy, nombre: esCat ? product.titulo || product.name : product.name, chip: psAuto ? (esCat ? "Precio Asesor" : "Precio Autocompra") : "Precio Cliente", auto: !!psAuto, bloques: [], asesor: datosAsesor(), promo: !!(reglasLista && reglasLista.especial),
         codigo: esCat ? (product.esServicio ? [product.catRaw, product.unidad].filter(Boolean).join(" \xB7 ") : "Cod. " + product.codigo) : "Cod. " + product.codigo + " - N\xB0 " + product.orden };
+      if (esCat && equipo) m.equipo = { nombre: equipo.nombre, sub: equipo.sub, fotos: equipo.fotos.length };
       if (esCat) {
         m.bloques.push(psAuto
           ? { tipo: "contado", titulo: "", filas: [{ t: "Precio al cliente", v: fm(product.cashPrice) }, { t: "Tu ganancia", v: fm(descuento), estilo: "verde" }], total: { t: "Precio asesor", v: fm(autoPrice) }, pie: [] }
@@ -1973,10 +2034,11 @@
     const armarArchivo = async (esperarFoto) => {
       await fuentesCotizacion();
       if (esperarFoto && !bakedImgRef.current && fotoEspera.current) await Promise.race([fotoEspera.current, new Promise((r) => setTimeout(r, 2200))]);
-      const m = armarCotizacion(), foto = bakedImgRef.current;
+      if (esperarFoto && eqEspera.current) await Promise.race([eqEspera.current, new Promise((r) => setTimeout(r, 2200))]);
+      const m = armarCotizacion(), foto = bakedImgRef.current, eqs = eqImgsRef.current;
       let blob = null;
-      try { blob = await lienzoABlob(dibujarCotizacion(m, foto)); } catch (e) { blob = null; }
-      if (!blob && foto) blob = await lienzoABlob(dibujarCotizacion(m, null));   // la foto no dejó exportar el lienzo: la cotización sale sin foto
+      try { blob = await lienzoABlob(dibujarCotizacion(m, foto, eqs)); } catch (e) { blob = null; }
+      if (!blob && foto) blob = await lienzoABlob(dibujarCotizacion(m, null, eqs));   // la foto no dejó exportar el lienzo: la cotización sale sin foto
       if (!blob) throw new Error("sin imagen");
       try { window.__cotizacion = m; } catch (e) {}
       return new File([blob], quoteFileName(), { type: "image/png" });
@@ -4298,6 +4360,33 @@
       const l = listas.find((x) => x.key === k);
       return l ? l.labelCorto || l.label : k;
     };
+    // De qué equipo es un repuesto, para la franja de su cotización (Nelson, 6/12/2026: «que diga repuesto Aqua Nano CTU y la
+    // foto del filtro»): el grupo y la foto de su equipo (cot_grupos.equipo). En un grupo con varios modelos va el del
+    // repuesto, si su subgrupo o su nombre lo dice («Aqua CK II 5000», «Modelo nuevo», «2da generación: Aero Quattro+»); si
+    // no, van todos. «Asas y perillas» no es un equipo: sus piezas son de ollas, sartenes y tapas.
+    const equipoDe = (p) => {
+      if (!p || !p.esCat || p.esServicio || !p.catRaw) return null;
+      const base = p.catRaw.split(" \xB7 ")[0];
+      const d = (catalogo.grupos || []).find((x) => x.lista_id === p.lista && x.grupo === base);
+      let fotos = d && Array.isArray(d.equipo) ? d.equipo.filter((f) => f && f.foto) : [];
+      if (!fotos.length) return null;
+      const tipo = { "Filtros de agua": "Filtro de agua", "Ollas a presi\xF3n": "Olla a presi\xF3n", "Extractores de jugo": "Extractor de jugo" }[d.familia || ""] || "";
+      let nombre = base, sub = tipo;
+      if (fotos.length > 1) {
+        const n = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const T = n(p.sub + " " + p.name);
+        const de = fotos.filter((f) => f.nombre && n(f.nombre).split(":").every((t) => t.trim() && T.indexOf(t.trim()) >= 0));
+        if (de.length === 1) {
+          fotos = de;
+          const [a, b] = de[0].nombre.split(":").map((t) => t.trim());
+          if (b) { nombre = b; sub = (tipo || base) + " \xB7 " + a; }                                   // «2da generación: Aero Quattro+»
+          else if (n(a).split(" ")[0] === n(base).split(" ")[0]) nombre = a;                           // «Aqua CK II 5000»
+          else sub = [tipo, /^actual$/i.test(a) ? "Modelo actual" : a].filter(Boolean).join(" \xB7 ");   // «Modelo nuevo», «1ra generación»
+        }
+      }
+      if (base === "Asas y perillas") { nombre = "Ollas y sartenes Rena Ware"; sub = "Asas y perillas"; }
+      return { nombre, sub, fotos: fotos.slice(0, 3) };
+    };
     const notaDe = (p) => {
       if (!p || !p.esCat) return "";
       const de = (g) => { const d = (catalogo.grupos || []).find((x) => x.lista_id === p.lista && x.grupo === g); return d && d.nota || ""; };
@@ -4479,7 +4568,7 @@
       setActiveLista(p.lista);
       setActiveCat(TODAS_KEY);
       openProduct(p.id);
-    } }), simOpen && listaActual && h(SimuladorPuntos, { lista: listaActual, productos: productosLista, bono: bonoActivoLista.porcentaje || 0, onClose: () => setSimOpen(false) }), selectedProduct && h(ProductModal, { key: selectedProduct.id, product: selectedProduct, bonoInfo: bonoDe(selectedProduct.lista), cartQty: 0, imageOverrides: overrides, videoLinks: videos, metas: adminConfig.metas, reglasLista: listas.find((l) => l.key === selectedProduct.lista) || null, notaGrupo: notaDe(selectedProduct), textoVideo: ((adminConfig.mensajes && adminConfig.mensajes[selectedProduct.codigo]) || (adminConfig.textos && adminConfig.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT).replace(/\{producto\}/g, selectedProduct.name), onAdd: () => {
+    } }), simOpen && listaActual && h(SimuladorPuntos, { lista: listaActual, productos: productosLista, bono: bonoActivoLista.porcentaje || 0, onClose: () => setSimOpen(false) }), selectedProduct && h(ProductModal, { key: selectedProduct.id, product: selectedProduct, bonoInfo: bonoDe(selectedProduct.lista), cartQty: 0, imageOverrides: overrides, videoLinks: videos, metas: adminConfig.metas, reglasLista: listas.find((l) => l.key === selectedProduct.lista) || null, notaGrupo: notaDe(selectedProduct), equipo: equipoDe(selectedProduct), textoVideo: ((adminConfig.mensajes && adminConfig.mensajes[selectedProduct.codigo]) || (adminConfig.textos && adminConfig.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT).replace(/\{producto\}/g, selectedProduct.name), onAdd: () => {
     }, onSub: () => {
     }, onRemove: () => {
     }, onViewCart: () => {
