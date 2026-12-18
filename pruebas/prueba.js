@@ -1283,6 +1283,62 @@ async function opera() {
   await t.fin("traspaso por ?traspaso=");
 }
 
+/* ------------------------------------------------------------------ 15. Flash Navideño (lo pidió Nelson el 18/12/2026) */
+// Los precios al cliente y las cuotas son los del cronograma oficial (públicos: salen en la web). Los puntos y el valor
+// comisionable de aquí son inventados: los de verdad están solo en la base.
+const FLASH = [
+  ["389800", "KING COOKER 12 L + JUEGO GOURMET 17 PIEZAS + BOTELLA FILTRANTE RENA WARE", 7499, "Juego Gourmet 17 piezas", 750, [2455, 1310, 930, 741, 629, 556]],
+  ["389900", "KING COOKER 12 L + JUEGO CHEF I 7 PIEZAS + BOTELLA FILTRANTE RENA WARE", 4439, "Juego Chef I", 444, [1461, 783, 559, 447, 381, 337]],
+  ["390100", "KING COOKER 12 L + JUEGO CHEF II 7 PIEZAS + BOTELLA FILTRANTE RENA WARE", 4439, "Juego Chef II", 444, [1461, 783, 559, 447, 381, 337]],
+  ["390200", "KING COOKER 12 L + ASADOR DE 6 LITROS + RENA SIGNATURE - 3.5 L + BOTELLA FILTRANTE RENA WARE", 4059, "Asador de 6 Litros", 406, [1338, 718, 513, 410, 350, 310]],
+  ["390300", "KING COOKER 12 L + SAUCIER 1.75 L + SAUCEPAN 2.5 L + TABLA DE CORTAR & CUCHILLO SANTOKU + BOTELLA FILTRANTE RENA WARE", 3489, "Saucier y Saucepan", 349, [1153, 620, 443, 356, 304, 269]]
+];
+const conFlash = (m) => {
+  sinBono(m);
+  const base = m.listas.find((l) => l.id === "compartir");
+  m.listas = m.listas.filter((l) => l.id !== "compartir").concat([
+    Object.assign({}, base, { id: "navidad-magica", nombre: "Especiales Navidad Mágica", vigente_desde: "2026-11-12", vigente_hasta: "2026-12-23" }),
+    Object.assign({}, base, { id: "flash-navideno", nombre: "Flash Digital Navideño", orden: 4, vigente_desde: "2026-12-17", vigente_hasta: "2026-12-30" })]);
+  m.productos.filter((x) => x.lista_id === "compartir").forEach((x) => { x.lista_id = "navidad-magica"; });
+  FLASH.forEach(([codigo, comp, precio, grupo], i) => m.productos.push({ id: 9000 + i, lista_id: "flash-navideno", codigo, nombre: "Flash #0" + (i + 1) + " · " + comp,
+    categoria: "Flash #0" + (i + 1), grupo, orden: i + 1, precio, puntos: 400, valor_comisionable: 2000, activo: true, precio_asesor_fijo: null, precio_asesor: precio - 354,
+    precio_cliente_manual: null, regalo: null, componentes: comp.split(" + "), piezas_clave: null, updated_at: "2026-12-18T05:00:00-05:00", nombre_catalogo: null, subgrupo: null }));
+};
+async function flash() {
+  titulo("Flash Navideño: el botón con sus colores, sus cinco flash y las cuotas del cronograma oficial");
+  const s = await sesion({ movil: true, viewport: { width: 360, height: 640 }, cambiar: (m) => { conFlash(m); m.completa = false; } });
+  const p = s.pagina;
+  igual(await s.textos(".lista-btn .lista-nom"), ["Lista General", "Navidad Mágica", "Flash Navideño", "Repuestos", "Servicios"], "la Flash va después de Navidad Mágica, con su nombre corto");
+  igual(await s.textos(".lista-btn.esp .lista-esp"), ["Especial hasta 23 dic", "Especial hasta 30 dic"], "y dice hasta qué día vale");
+  const color = () => p.evaluate(() => {
+    const b = document.querySelector(".lista-btn.lst-flash-navideno"), c = getComputedStyle(b), n = b.querySelector(".lista-nom"), s = getComputedStyle(b.querySelector(".lista-esp b"));
+    return { fondo: c.backgroundImage, letra: c.color, borde: c.borderTopColor, sello: s.backgroundColor,
+      renglones: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), alto: Math.round(b.getBoundingClientRect().height) };
+  });
+  const c0 = await color();
+  ok(c0.borde === "rgb(224, 54, 55)" && c0.letra === "rgb(180, 35, 42)" && c0.sello === "rgb(5, 61, 25)" && /rgb\(255, 245, 244\)/.test(c0.fondo), "sin elegir: clara, con borde y letra rojos y el sello verde de su volante → " + JSON.stringify(c0));
+  ok(c0.renglones === 1 && c0.alto <= 62, "«Flash Navideño» entra en un renglón en 360 px, sin agrandar el botón → " + JSON.stringify([c0.renglones, c0.alto]));
+  await s.foto("flash-navideno-sin-elegir");
+  await s.lista("Flash Navideño");
+  const c1 = await color();
+  ok(/rgb\(224, 54, 55\)/.test(c1.fondo) && c1.letra === "rgb(255, 255, 255)" && c1.borde === "rgb(226, 184, 79)" && c1.sello === "rgb(5, 61, 25)", "elegida: roja llena, letra blanca y borde dorado → " + JSON.stringify(c1));
+  igual(await s.cuenta(".tile"), 5, "los cinco flash");
+  igual(await s.textos(".nav-tab"), ["Todas", "Juego Gourmet 17 piezas", "Juego Chef I", "Juego Chef II", "Asador de 6 Litros", "Saucier y Saucepan"], "con un filtro por lo que cambia en cada uno");
+  await s.foto("flash-navideno-menu");
+  const cuotas = () => p.evaluate(() => Array.from(document.querySelectorAll(".modal-box .inst-btn")).map((b) => Number(b.querySelector(".inst-v").textContent.replace(/[^0-9.]/g, ""))));
+  const vistas = [];
+  for (let i = 0; i < FLASH.length; i++) {
+    await p.locator(".tile .tile-btn").nth(i).click(); await p.waitForTimeout(450);
+    const ini = num(await p.locator(".modal-box .cbox.editable input").inputValue());
+    await p.locator(".modal-box .tab-btn", { hasText: "Crédito" }).click(); await p.waitForTimeout(250);
+    vistas.push([FLASH[i][0], ini, await cuotas(), await s.cuenta(".modal-box .gift-row")]);
+    if (i === 0) await s.foto("flash-navideno-credito");
+    await s.cerrarFicha();
+  }
+  igual(vistas, FLASH.map((f) => [f[0], f[4], f[5], 0]), "cada flash: 10 % de inicial y las cuotas de 3 a 18 meses iguales al cronograma oficial, sin regalo");
+  await s.fin("flash navideño");
+}
+
 /* ------------------------------------------------------------------ 13. el video: preparación, envío, segundo toque y respaldo por enlace */
 async function video() {
   const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
@@ -1480,7 +1536,7 @@ async function permanencia() {
 
 (async () => {
   const solo = process.env.SOLO || "";
-  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera };
+  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera, flash };
   for (const [n, fn] of Object.entries(todas)) {
     if (solo && solo.split(",").indexOf(n) < 0) continue;
     try { await fn(); } catch (e) { fallan++; console.log("  ✗ " + n + " se cayó: " + String(e.message || e).split("\n")[0]); }

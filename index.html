@@ -529,7 +529,7 @@
     const g = GRUPOS_ESPECIALES.find((x) => x.test(n));
     return g ? g.key : "esp-otros";
   };
-  var ORDEN_LISTAS = ["tienda-online", "general", "navidad-magica", "compartir", "primavera", "especiales-distincion", "tu-agosto", "flash-patrio", "adicionales", "repuestos", "servicios"];
+  var ORDEN_LISTAS = ["tienda-online", "general", "navidad-magica", "flash-navideno", "compartir", "primavera", "especiales-distincion", "tu-agosto", "flash-patrio", "adicionales", "repuestos", "servicios"];
   var LISTAS_FIJAS = ["tienda-online", "general", "adicionales", "repuestos", "servicios"];
   var LISTAS_VISTA_COMPLETA = ["tienda-online"];
   var MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
@@ -537,7 +537,7 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ""));
     return m ? Number(m[3]) + " " + MESES_CORTOS[Number(m[2]) - 1] : "";
   };
-  var ETIQUETA_CORTA = { "tienda-online": "Tienda en L\xEDnea", "general": "Lista General", "navidad-magica": "Navidad M\xE1gica", "compartir": "Compartir", "primavera": "Primavera", "especiales-distincion": "Especiales", "tu-agosto": "Tu Agosto", "flash-patrio": "Flash Patrio", "adicionales": "Adicionales", "repuestos": "Repuestos", "servicios": "Servicios" };
+  var ETIQUETA_CORTA = { "tienda-online": "Tienda en L\xEDnea", "general": "Lista General", "navidad-magica": "Navidad M\xE1gica", "flash-navideno": "Flash Navide\xF1o", "compartir": "Compartir", "primavera": "Primavera", "especiales-distincion": "Especiales", "tu-agosto": "Tu Agosto", "flash-patrio": "Flash Patrio", "adicionales": "Adicionales", "repuestos": "Repuestos", "servicios": "Servicios" };
   var TODAS_KEY = "__todas__";
   var SIGLAS = new Set(["I", "II", "III", "IV", "V", "VI", "L", "ML", "CM", "UV", "EM", "LX", "CTU", "UCU", "RWF", "IC", "LED", "USB", "TV"]);
   var PROPIOS = ["rena ware", "rena lite", "rena signature", "renawok", "aqua nano", "nutrex press", "nutrex", "aeroquattro", "zylstra", "max cooker", "king cooker", "queen cooker", "super deluxe cooker", "multi cooker", "contessa", "princesa", "saucier", "saucepan", "rondeau", "santoku", "chef", "gourmet", "jumbo", "\xE9lite", "elite"];
@@ -3145,6 +3145,7 @@
           --amber:#b45309;--amberD:#92400e;--amberL:#fff7ed;--amberB:#fed7aa;--marca:#fbbf24;--esp:#c2410c;--espT:#7c2d12;--espL:#ffedd5;--espM:#fed7aa;--espB:#fb923c;
           --nav:#14532d;--navL:#1b6b45;--navOro:#d4a72c;--navOroL:#fde68a;--navRojo:#c81e1e;--navRojoD:#b91c1c;
           --com:#1e5aa8;--comD:#1e4d8f;--comAma:#fde68a;--comAmaL:#fffbea;--comRojo:#e11d2a;
+          --fla:#e03637;--flaD:#b4232a;--flaL:#fff5f4;--flaM:#ffe2df;--flaVerde:#053d19;--flaOro:#e2b84f;
           --green:#047857;--greenL:#ecfdf5;--greenB:#a7f3d0;
           --red:#dc2626;--redL:#fef2f2;
           --r:16px;--rs:10px;--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06)}
@@ -3951,6 +3952,15 @@
         .lista-btn.esp.lst-compartir.on{background:var(--com);border-color:var(--com);color:#fff;box-shadow:0 6px 16px rgba(30,90,168,.36)}
         .lista-btn.esp.lst-compartir.on .lista-esp{color:var(--comAma)}
         .lista-btn.esp.lst-compartir.on .lista-esp b{background:var(--comAma);color:#7f1d1d}
+        /* Flash Navideño (18/12/2026): los colores de su volante, rojo con el verde oscuro de la fecha y dorado. Sin elegir va
+           clara con borde rojo, para no confundirse con Navidad Mágica (verde; roja cuando está elegida); elegida, roja llena. */
+        .lista-btn.esp.lst-flash-navideno{background:linear-gradient(180deg,var(--flaL) 0%,var(--flaM) 100%);border:1.5px solid var(--fla);color:var(--flaD);box-shadow:0 2px 8px rgba(224,54,55,.22)}
+        .lista-btn.esp.lst-flash-navideno:hover{border-color:var(--flaD);color:var(--flaD)}
+        .lista-btn.esp.lst-flash-navideno .lista-esp{color:var(--flaVerde)}
+        .lista-btn.esp.lst-flash-navideno .lista-esp b{background:var(--flaVerde);color:#fff}
+        .lista-btn.esp.lst-flash-navideno.on{background:linear-gradient(180deg,var(--fla) 0%,var(--flaD) 100%);border-color:var(--flaOro);color:#fff;box-shadow:0 6px 16px rgba(180,35,42,.4)}
+        .lista-btn.esp.lst-flash-navideno.on .lista-esp{color:#fde68a}
+        .lista-btn.esp.lst-flash-navideno.on .lista-esp b{background:var(--flaVerde);color:#fff}
         /* ===== Estadísticas (21/11/2026): Admin → Estadísticas ===== */
         .est-filtros{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
         .est-filtros.chico{margin:2px 0 8px}
@@ -4520,7 +4530,7 @@
         demo && { titulo: "Comparte la cotización", sel: [".modal-box .quote-actions"], antes: async () => { await conFicha(); await tocar(".modal-box .mode-tab", 0); },
           texto: "Arma una imagen grande con lo que estás viendo, lista para mandar por WhatsApp: el precio al contado o, si tocaste «Crédito», la inicial y todas las cuotas." },
         promoProd && { titulo: "Las promociones", sel: [".tile" + pid(promoProd)], antes: () => irA(promo.key),
-          texto: "Las promociones vigentes tienen su lista, la que dice «ESPECIAL»: «" + nombreDe(promo.key) + "»" + (promo.hasta ? ", hasta el " + diaMesCorto(promo.hasta) : "") + ". Cada especial trae sus productos y su regalo." },
+          texto: "Las promociones vigentes tienen su lista, la que dice «ESPECIAL»: «" + nombreDe(promo.key) + "»" + (promo.hasta ? ", hasta el " + diaMesCorto(promo.hasta) : "") + ". Cada especial trae sus productos" + (promoProd.gift ? " y su regalo." : ".") },   // los Flash no traen regalo
         promoProd && { titulo: "Una promoción por dentro", sel: [".modal-box .gift-row", ".modal-box .mode-tabs", ".modal-box .price-block"], requiere: ".modal-box .price-block",
           antes: async () => { if (abierta !== promoProd.id) await irA(promo.key); await abrirFicha(promoProd); await tocar(".modal-box .mode-tab", 0); await tocar(".modal-box .tab-bar .tab-btn", 0); return { regalo: !!document.querySelector(".modal-box .gift-row") }; },
           texto: (d) => (d && d.regalo ? "Su ficha dice el regalo, y se" : "Se") + " cotiza igual que la Lista General: " + formas(promo) + "." },

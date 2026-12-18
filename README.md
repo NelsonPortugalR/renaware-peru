@@ -75,8 +75,12 @@ Toda lista que no es de las fijas es un especial: su botón dice «ESPECIAL» y
 hasta qué día vale. Cada una puede tener sus colores con una regla
 `.lista-btn.esp.lst-<clave>` (al final de `ESTILOS`): Navidad Mágica va en
 verde con borde dorado, sello rojo y copos de nieve; Especiales para Compartir,
-en amarillo y azul como sus volantes. Una lista nueva sale naranja hasta que se
-le den los suyos.
+en amarillo y azul como sus volantes; Flash Navideño (desde el 18/12/2026),
+clara con borde rojo y sello verde, y roja llena cuando está elegida, para no
+confundirse con Navidad Mágica. Una lista nueva sale naranja hasta que se le
+den los suyos. El orden del menú es `ORDEN_LISTAS` y el nombre corto,
+`ETIQUETA_CORTA`; la carga de cada lista está en `sql/` (sin puntos ni valor
+comisionable).
 
 ## Sesión
 
@@ -210,7 +214,7 @@ valores comisionables. Los datos de `pruebas/datos.json` usan cifras inventadas.
 ## Pruebas
 
 ```
-node pruebas/prueba.js            # todo (unos 3 minutos; 609 verificaciones)
+node pruebas/prueba.js            # todo (unos 3 minutos; 619 verificaciones)
 SOLO=servicios node pruebas/prueba.js
 SOLO=inicial,cotizacion,video,permanencia node pruebas/prueba.js
 node pruebas/prueba.js capturas/  # además deja capturas
