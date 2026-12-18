@@ -1284,8 +1284,8 @@ async function opera() {
 }
 
 /* ------------------------------------------------------------------ 15. Flash Navideño (lo pidió Nelson el 18/12/2026) */
-// Los precios al cliente y las cuotas son los del cronograma oficial (públicos: salen en la web). Los puntos y el valor
-// comisionable de aquí son inventados: los de verdad están solo en la base.
+// Los precios al cliente y las cuotas son los del cronograma oficial (públicos: salen en la web); el regalo y las fotos, los
+// del catálogo de Nelson. Los puntos y el valor comisionable de aquí son inventados: los de verdad están solo en la base.
 const FLASH = [
   ["389800", "KING COOKER 12 L + JUEGO GOURMET 17 PIEZAS + BOTELLA FILTRANTE RENA WARE", 7499, "Juego Gourmet 17 piezas", 750, [2455, 1310, 930, 741, 629, 556]],
   ["389900", "KING COOKER 12 L + JUEGO CHEF I 7 PIEZAS + BOTELLA FILTRANTE RENA WARE", 4439, "Juego Chef I", 444, [1461, 783, 559, 447, 381, 337]],
@@ -1302,7 +1302,7 @@ const conFlash = (m) => {
   m.productos.filter((x) => x.lista_id === "compartir").forEach((x) => { x.lista_id = "navidad-magica"; });
   FLASH.forEach(([codigo, comp, precio, grupo], i) => m.productos.push({ id: 9000 + i, lista_id: "flash-navideno", codigo, nombre: "Flash #0" + (i + 1) + " · " + comp,
     categoria: "Flash #0" + (i + 1), grupo, orden: i + 1, precio, puntos: 400, valor_comisionable: 2000, activo: true, precio_asesor_fijo: null, precio_asesor: precio - 354,
-    precio_cliente_manual: null, regalo: null, componentes: comp.split(" + "), piezas_clave: null, updated_at: "2026-12-18T05:00:00-05:00", nombre_catalogo: null, subgrupo: null }));
+    precio_cliente_manual: null, regalo: "Juego de Bowls 3 piezas", componentes: comp.split(" + "), piezas_clave: null, updated_at: "2026-12-18T05:00:00-05:00", nombre_catalogo: null, subgrupo: null }));
 };
 async function flash() {
   titulo("Flash Navideño: el botón con sus colores, sus cinco flash y las cuotas del cronograma oficial");
@@ -1323,6 +1323,10 @@ async function flash() {
   const c1 = await color();
   ok(/rgb\(224, 54, 55\)/.test(c1.fondo) && c1.letra === "rgb(255, 255, 255)" && c1.borde === "rgb(226, 184, 79)" && c1.sello === "rgb(5, 61, 25)", "elegida: roja llena, letra blanca y borde dorado → " + JSON.stringify(c1));
   igual(await s.cuenta(".tile"), 5, "los cinco flash");
+  await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await p.waitForFunction(() => { const im = Array.from(document.querySelectorAll(".tile img")); return im.length === 5 && im.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 8000 }).catch(() => {});
+  igual(await p.evaluate(() => Array.from(document.querySelectorAll(".tile img")).map((i) => [i.getAttribute("src"), i.naturalWidth])), FLASH.map((f) => ["/promociones/" + f[0] + ".webp", 800]), "cada uno con su foto (800 px de ancho)");
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200);
   igual(await s.textos(".nav-tab"), ["Todas", "Juego Gourmet 17 piezas", "Juego Chef I", "Juego Chef II", "Asador de 6 Litros", "Saucier y Saucepan"], "con un filtro por lo que cambia en cada uno");
   await s.foto("flash-navideno-menu");
   const cuotas = () => p.evaluate(() => Array.from(document.querySelectorAll(".modal-box .inst-btn")).map((b) => Number(b.querySelector(".inst-v").textContent.replace(/[^0-9.]/g, ""))));
@@ -1331,11 +1335,11 @@ async function flash() {
     await p.locator(".tile .tile-btn").nth(i).click(); await p.waitForTimeout(450);
     const ini = num(await p.locator(".modal-box .cbox.editable input").inputValue());
     await p.locator(".modal-box .tab-btn", { hasText: "Crédito" }).click(); await p.waitForTimeout(250);
-    vistas.push([FLASH[i][0], ini, await cuotas(), await s.cuenta(".modal-box .gift-row")]);
+    vistas.push([FLASH[i][0], ini, await cuotas(), await s.texto(".modal-box .gift-row")]);
     if (i === 0) await s.foto("flash-navideno-credito");
     await s.cerrarFicha();
   }
-  igual(vistas, FLASH.map((f) => [f[0], f[4], f[5], 0]), "cada flash: 10 % de inicial y las cuotas de 3 a 18 meses iguales al cronograma oficial, sin regalo");
+  igual(vistas, FLASH.map((f) => [f[0], f[4], f[5], "De Regalo: Juego de Bowls 3 piezas"]), "cada flash: 10 % de inicial, las cuotas de 3 a 18 meses iguales al cronograma oficial y su regalo");
   await s.fin("flash navideño");
 }
 
