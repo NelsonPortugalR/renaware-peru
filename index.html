@@ -204,8 +204,8 @@
     window.addEventListener("unhandledrejection", (e) => { const r = e && e.reason; anotarError(r && (r.message || r), "promesa"); });
   } catch (e) {}
   var ADMIN_KEY = "rw_admin_config_v1";
-  var CATALOG_CACHE_KEY = "rw_catalogo_v2";
-  try { localStorage.removeItem("rw_catalogo_v1"); } catch (e) {}
+  var CATALOG_CACHE_KEY = "rw_catalogo_v3";   // v3 (22/12/2026): en v2 el precio de autocompra guardado iba al sol más cercano, no hacia arriba
+  try { localStorage.removeItem("rw_catalogo_v1"); localStorage.removeItem("rw_catalogo_v2"); } catch (e) {}
   // Palabras con las que también se encuentra cada producto en el buscador, por código
   var ALIAS_POR_CODIGO = {
     "000158": "juego ollas bateria cocina set completo",
@@ -256,10 +256,15 @@
     "000232": "rena lite pastillas limpieza",
     "000113": "espatulas utensilios cuchara"
   };
+  // Hacia arriba, al sol entero (Nelson, 22/12/2026): en autocompra el precio y las cuotas no pueden quedar cortos por céntimos
+  // («si no, faltan céntimos; es mejor que sobren»). Primero se lleva a céntimos: el ruido de los decimales no sube un sol de más.
+  var solArriba = (n) => Math.max(0, Math.ceil(Math.round((Number(n) || 0) * 100) / 100 - 1e-9));
   var Finanzas = {
-    calcularCuota(saldo, meses) {
+    // arriba = true en autocompra. La cuota del cliente sigue como en las listas oficiales de Rena Ware: al sol más cercano.
+    calcularCuota(saldo, meses, arriba) {
       if (saldo <= 0 || !FACTORES[meses]) return 0;
-      return Math.round(saldo * FACTORES[meses]) + CONFIG.gastoAdminMensual;
+      const c = saldo * FACTORES[meses];
+      return (arriba ? solArriba(c) : Math.round(c)) + CONFIG.gastoAdminMensual;
     },
     inicialMinima(precio) {
       return Math.round(precio * CONFIG.inicialMinPercent);
@@ -273,14 +278,16 @@
     maxInicialCredito(precio, iniMin = this.inicialMinima(precio)) {
       return Math.max(iniMin, precio - CONFIG.capitalMinimoFinanciar);
     },
-    cuotasValidas(saldo) {
-      return CONFIG.plazos.map((m) => ({ meses: m, cuota: this.calcularCuota(saldo, m) })).filter((o) => o.cuota >= CONFIG.cuotaMinimaPermitida);
+    // Qué plazos se ofrecen lo decide la regla de Rena Ware (la cuota al sol más cercano contra la cuota mínima): redondear
+    // hacia arriba no habilita un plazo que Rena Ware no daría.
+    cuotasValidas(saldo, arriba) {
+      return CONFIG.plazos.filter((m) => this.calcularCuota(saldo, m) >= CONFIG.cuotaMinimaPermitida).map((m) => ({ meses: m, cuota: this.calcularCuota(saldo, m, arriba) }));
     },
     descuentoAutocompra(comision) {
       return comision * CONFIG.igv;
     },
     precioAutocompra(precio, comision) {
-      return Math.floor(precio - this.descuentoAutocompra(comision));
+      return solArriba(precio - this.descuentoAutocompra(comision));
     }
   };
   var addDay = (dateStr) => {
@@ -611,7 +618,8 @@
     points: p.puntos || 0,
     regularPrice: p.precio,
     cashPrice: p.precio,
-    autoPrice: p.precio_asesor != null ? (p.precio_asesor_fijo != null ? Number(p.precio_asesor) : Math.round(p.precio_asesor)) : null,
+    // precio de autocompra: hacia arriba, al sol (el de la base trae céntimos). El de un repuesto es el de la lista oficial: va tal cual
+    autoPrice: p.precio_asesor != null ? (p.precio_asesor_fijo != null ? Number(p.precio_asesor) : solArriba(p.precio_asesor)) : null,
     internalCommission: (p.valor_comisionable || 0) * 0.15,
     valorComisionable: Number(p.valor_comisionable) || 0,
     image: `/promociones/${p.codigo}.webp`,
@@ -988,10 +996,10 @@
     const capitalCredito = Math.max(0, base - credito.val);
     const capitalCreditoCli = Math.max(0, baseCliente - credito.val);
     const cuotas = useMemo(() => {
-      const valid = Finanzas.cuotasValidas(capitalCredito);
+      const valid = Finanzas.cuotasValidas(capitalCredito, !!auto);   // en autocompra, las cuotas hacia arriba
       if (!comparativo) return valid;
       return valid.map((o) => ({ meses: o.meses, cuotaAuto: o.cuota, cuotaCliente: Finanzas.calcularCuota(capitalCreditoCli, o.meses) }));
-    }, [capitalCredito, capitalCreditoCli, comparativo]);
+    }, [capitalCredito, capitalCreditoCli, comparativo, auto]);
     const hayOcultas = CONFIG.plazos.length > cuotas.length;
     useEffect(() => {
       const d = cuotas.map((o) => o.meses);

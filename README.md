@@ -104,6 +104,19 @@ vienen de `reglas_credito` (saldo mínimo a financiar, cuota mínima, inicial
 mínima): hay crédito cuando el precio menos la inicial mínima alcanza el saldo
 mínimo; si no, la ficha dice «Solo al contado» y por qué.
 
+**Redondeo.** Lo del cliente sale como en las listas oficiales de Rena Ware:
+la inicial (10 %) y cada cuota (saldo × factor, más el gasto mensual) al sol
+más cercano. **En autocompra va hacia arriba, al sol entero** (lo pidió Nelson
+el 22/12/2026: «si no, faltan céntimos; es mejor que sobren»): el precio de
+autocompra (`solArriba` sobre `productos.precio_asesor`, que trae céntimos) y
+cada cuota de quien se autocompra, calculada sobre ese precio ya redondeado
+menos la inicial. «Menos tu descuento» es lo que queda (precio de cliente −
+precio de autocompra). Qué plazos se ofrecen lo sigue decidiendo la cuota al
+sol más cercano contra la cuota mínima. El precio de asesor de un repuesto es
+el de la lista oficial y va tal cual. El catálogo que guarda el equipo pasó a
+`rw_catalogo_v3`, para que no vuelva a salir un precio guardado con el
+redondeo anterior.
+
 ## Cotización
 
 «Compartir cotización» arma una imagen PNG dibujada en un lienzo (sin
@@ -214,7 +227,7 @@ valores comisionables. Los datos de `pruebas/datos.json` usan cifras inventadas.
 ## Pruebas
 
 ```
-node pruebas/prueba.js            # todo (unos 3 minutos; 620 verificaciones)
+node pruebas/prueba.js            # todo (unos 3 minutos; 636 verificaciones)
 SOLO=servicios node pruebas/prueba.js
 SOLO=inicial,cotizacion,video,permanencia node pruebas/prueba.js
 node pruebas/prueba.js capturas/  # además deja capturas

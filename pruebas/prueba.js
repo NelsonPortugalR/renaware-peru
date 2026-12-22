@@ -920,7 +920,8 @@ async function compartir() {
 
 /* ------------------------------------------------------------------ 11. la inicial: una sola para contado y crédito, y cómo se confirma */
 const FACT = Object.fromEntries(DATOS.factores.map((f) => [f.meses, f.factor]));
-const cuotaDe = (saldo, meses) => Math.round(saldo * FACT[meses]) + 20;
+const cuotaDe = (saldo, meses) => Math.round(saldo * FACT[meses]) + 20;   // la del cliente: al sol más cercano, como en las listas oficiales
+const cuotaAutoDe = (saldo, meses) => Math.ceil(Math.round(saldo * FACT[meses] * 100) / 100 - 1e-9) + 20;   // la de quien se autocompra: hacia arriba (22/12/2026)
 const soles = (n) => "S/ " + Number(n).toLocaleString("en-US");
 async function inicial() {
   titulo("La inicial: se cambia, se confirma con OK y vale para contado y crédito");
@@ -984,7 +985,7 @@ async function inicial() {
   igual((await cuotas()).map((c) => c[0]), [3, 6, 9], "con S/ 1,050 por financiar quedan las cuotas de S/ 150 o más");
   await s.pestana("Autocompra");
   igual(await s.cuenta(".modal-box .alert-toast"), 0, "al cambiar a autocompra el aviso anterior se va");
-  igual(await valor(), 7556, "y la inicial que ya se cambió se respeta también ahí, hasta su tope (8,606 − 1,050)");
+  igual(await valor(), 7557, "y la inicial que ya se cambió se respeta también ahí, hasta su tope (8,607 − 1,050: el precio de autocompra va hacia arriba)");
   await s.cerrarFicha();
   await abrir(0);
   igual(await valor(), 963, "al cerrar la ficha y volver a abrirla, la inicial regresa al 10 %");
@@ -1130,7 +1131,7 @@ async function cotizacion() {
   await s.pestana("Autocompra");
   await pestana("Contado");
   const tuPrecio = num(await s.texto(".modal-box .auto-ticket .tk-total"));
-  ok(tuPrecio > 5000 && tuPrecio < 9629, "en la ficha, tu precio de autocompra → " + tuPrecio);
+  igual(tuPrecio, 8607, "en la ficha, tu precio de autocompra: 8,606.40 en la base, hacia arriba");
   m = await s.cot((x) => x.auto && esContado(x));
   igual(m && [m.chip, m.bloques.map((b) => b.titulo)], ["Precio Autocompra", ["Al contado"]], "al contado, sola");
   igual(m && [m.bloques[0].filas.map((f) => f.t), m.bloques[0].filas[0].v, m.bloques[0].filas[1].v, m.bloques[0].total], [["Precio contado", "Menos tu descuento"], "S/ 9,629", "- " + soles(9629 - tuPrecio), { t: "Tu precio (contado)", v: soles(tuPrecio) }], "con el precio, tu descuento y tu precio");
@@ -1138,12 +1139,12 @@ async function cotizacion() {
   ok(m && !("puntos" in m), "sin los puntos ni el premio del Empiece Ya: ese sitio es para la foto del producto");
   await pestana("Crédito");
   m = await s.cot((x) => x.auto && esCredito(x));
-  igual(m && [m.bloques[0].filas, m.bloques[0].cuotas], [[{ t: "Tu inicial", v: "S/ 2,000" }], todas.map((n) => ({ t: n + " cuotas de", v: soles(cuotaDe(tuPrecio - 2000, n)), antes: soles(cuotaDe(7629, n)) }))], "al crédito: tu inicial y, en cada plazo, la cuota del cliente (tachada) y la tuya");
-  igual(m && m.ahorro, { t: "Ahorro en 18 cuotas", v: soles((cuotaDe(7629, 18) - cuotaDe(tuPrecio - 2000, 18)) * 18) }, "y abajo, el ahorro por ser autocompra en el plazo elegido (el mismo «Total ahorro» de la ficha)");
+  igual(m && [m.bloques[0].filas, m.bloques[0].cuotas], [[{ t: "Tu inicial", v: "S/ 2,000" }], todas.map((n) => ({ t: n + " cuotas de", v: soles(cuotaAutoDe(tuPrecio - 2000, n)), antes: soles(cuotaDe(7629, n)) }))], "al crédito: tu inicial y, en cada plazo, la cuota del cliente (tachada) y la tuya, hacia arriba");
+  igual(m && m.ahorro, { t: "Ahorro en 18 cuotas", v: soles((cuotaDe(7629, 18) - cuotaAutoDe(tuPrecio - 2000, 18)) * 18) }, "y abajo, el ahorro por ser autocompra en el plazo elegido (el mismo «Total ahorro» de la ficha)");
   igual(num(await s.texto(".modal-box .cm-row.ahorro .cm-save")), m ? num(m.ahorro.v) : -1, "que es el que muestra la ficha");
   await p.locator(".modal-box .inst-btn", { hasText: "12 meses" }).click();
   m = await s.cot((x) => x.auto && esCredito(x) && x.ahorro && /12 cuotas/.test(x.ahorro.t));
-  igual(m && m.ahorro, { t: "Ahorro en 12 cuotas", v: soles((cuotaDe(7629, 12) - cuotaDe(tuPrecio - 2000, 12)) * 12) }, "si se toca otro plazo, el ahorro es el de ese plazo");
+  igual(m && m.ahorro, { t: "Ahorro en 12 cuotas", v: soles((cuotaDe(7629, 12) - cuotaAutoDe(tuPrecio - 2000, 12)) * 12) }, "si se toca otro plazo, el ahorro es el de ese plazo");
   c = await compartir();
   igual([c[c.length - 1].nombre, c[c.length - 1].ancho, c[c.length - 1].alto], ["cotizacion-000158-autocompra-credito-ini2000.png", 1080, 1350], "sale con su nombre y del mismo tamaño");
   await s.cerrarFicha();
@@ -1343,6 +1344,67 @@ async function flash() {
   await s.fin("flash navideño");
 }
 
+/* ------------------------------------------------------------------ 16. autocompra: el precio y las cuotas, hacia arriba (lo pidió Nelson el 22/12/2026) */
+// «Cuando hay decimales hay que redondear hacia arriba, el sol más cercano arriba, en el precio de autocompra y en las cuotas;
+// si no, faltan céntimos: es mejor que sobren». Lo del cliente no cambia: sigue igual a las listas oficiales de Rena Ware.
+// Los precios de autocompra de aquí son inventados (los de verdad están solo en la base).
+async function redondeo() {
+  titulo("Autocompra: el precio y las cuotas se redondean hacia arriba; lo del cliente sigue como la lista oficial");
+  const s = await sesion({ movil: true, cambiar: (m) => {
+    sinBono(m);
+    const g = m.productos.filter((x) => x.lista_id === "general" && x.activo).sort((a, b) => a.orden - b.orden);
+    g[1].precio = 4000; g[1].precio_asesor = 3520.07;   // al sol más cercano bajaba a 3,520: faltaban 7 céntimos
+    g[2].precio = 3000; g[2].precio_asesor = 2650;      // sin céntimos: queda igual
+    g[3].precio = 2000; g[3].precio_asesor = 1827.4;    // con S/ 200 de inicial quedan S/ 1,628: a 18 meses la cuota oficial es 149, bajo el mínimo
+  } });
+  const p = s.pagina;
+  const abrir = async (i) => { await p.locator(".tile .tile-btn").nth(i).click(); await p.waitForTimeout(450); };
+  const credito = async () => { await p.locator(".modal-box .tab-btn", { hasText: "Crédito" }).click(); await p.waitForTimeout(250); };
+  const ticket = () => p.evaluate(() => Array.from(document.querySelectorAll(".modal-box .auto-ticket > div")).map((d) => d.textContent.replace(/\s+/g, " ").trim()));
+  const cuotas = () => p.evaluate(() => Array.from(document.querySelectorAll(".modal-box .inst-btn")).map((b) => { const n = (q) => { const e = b.querySelector(q); return e ? Number(e.textContent.replace(/[^0-9.]/g, "")) : null; };
+    return [parseInt(b.querySelector(".inst-m").textContent, 10), n(".inst-v"), n(".inst-orig")]; }));
+  const M = [3, 6, 9, 12, 15, 18];
+
+  await abrir(0);
+  await s.pestana("Autocompra");
+  igual(await ticket(), ["Precio ContadoS/ 9,629", "Menos tu Descuento- S/ 1,022", "TU PRECIO (CONTADO)S/ 8,607"], "8,606.40 en la base: tu precio sube al sol, S/ 8,607, y el descuento baja a S/ 1,022 (suman el precio de cliente)");
+  await s.cerrarFicha();
+
+  await abrir(1);
+  await s.pestana("Autocompra");
+  igual(await ticket(), ["Precio ContadoS/ 4,000", "Menos tu Descuento- S/ 479", "TU PRECIO (CONTADO)S/ 3,521"], "3,520.07 en la base: S/ 3,521 (al sol más cercano salía S/ 3,520 y faltaban céntimos)");
+  igual(await s.texto(".modal-box .tab-content .cbox:not(.editable) .cbox-value"), "S/ 3,121", "el saldo sale de ese precio: 3,521 − 400 de inicial");
+  await credito();
+  const auto = await cuotas();
+  igual(auto, M.map((m) => [m, cuotaAutoDe(3121, m), cuotaDe(3600, m)]), "al crédito, tus cuotas van hacia arriba; la del cliente (tachada) sigue al sol más cercano, como en la lista oficial");
+  igual(auto.map((c) => c[1]), [1146, 617, 441, 354, 302, 268], "tus cuotas sobre S/ 3,121");
+  igual(M.filter((m) => cuotaAutoDe(3121, m) !== cuotaDe(3121, m)), [6], "a 6 meses, 596.44 + 20: al sol más cercano daba S/ 616; hacia arriba, S/ 617");
+  ok(M.every((m) => cuotaAutoDe(3121, m) >= 3121 * FACT[m] + 20), "ninguna cuota queda por debajo de la cuenta exacta");
+  igual(num(await s.texto(".modal-box .cm-row.ahorro .cm-save")), (cuotaDe(3600, 18) - cuotaAutoDe(3121, 18)) * 18, "y el «Total ahorro» sale de esas cuotas");
+  await s.foto("autocompra-hacia-arriba");
+  await s.pestana("Cliente");
+  igual((await cuotas()).map((c) => [c[0], c[1]]), M.map((m) => [m, cuotaDe(3600, m)]), "en Precio Cliente las cuotas no cambian: las de la lista oficial");
+  await s.cerrarFicha();
+
+  await abrir(2);
+  await s.pestana("Autocompra");
+  igual((await ticket())[2], "TU PRECIO (CONTADO)S/ 2,650", "un precio de autocompra sin céntimos queda igual");
+  await s.cerrarFicha();
+
+  await abrir(3);
+  await s.pestana("Autocompra");
+  igual((await ticket())[2], "TU PRECIO (CONTADO)S/ 1,828", "1,827.40 en la base: S/ 1,828");
+  await credito();
+  igual([cuotaDe(1628, 18), cuotaAutoDe(1628, 18)], [149, 150], "con S/ 1,628 por financiar, a 18 meses la cuota oficial es S/ 149 (bajo el mínimo de S/ 150) y hacia arriba daría S/ 150");
+  igual((await cuotas()).map((c) => [c[0], c[1]]), [3, 6, 9, 12, 15].map((m) => [m, cuotaAutoDe(1628, m)]), "ese plazo no se ofrece: redondear hacia arriba no habilita un plazo que Rena Ware no daría");
+  await s.cerrarFicha();
+
+  await p.evaluate(() => localStorage.setItem("rw_catalogo_v2", "{}"));
+  await p.reload(); await p.waitForSelector(".lista-btn"); await p.waitForTimeout(600);
+  igual(await p.evaluate(() => [localStorage.getItem("rw_catalogo_v2"), !!localStorage.getItem("rw_catalogo_v3")]), [null, true], "lo que el equipo guardaba con el precio de antes (rw_catalogo_v2) se borra: no vuelve a mostrarse un precio corto");
+  await s.fin("autocompra hacia arriba");
+}
+
 /* ------------------------------------------------------------------ 13. el video: preparación, envío, segundo toque y respaldo por enlace */
 async function video() {
   const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
@@ -1540,7 +1602,7 @@ async function permanencia() {
 
 (async () => {
   const solo = process.env.SOLO || "";
-  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera, flash };
+  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera, flash, redondeo };
   for (const [n, fn] of Object.entries(todas)) {
     if (solo && solo.split(",").indexOf(n) < 0) continue;
     try { await fn(); } catch (e) { fallan++; console.log("  ✗ " + n + " se cayó: " + String(e.message || e).split("\n")[0]); }
