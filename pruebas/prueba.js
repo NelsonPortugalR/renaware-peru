@@ -7,14 +7,15 @@
    cotización, buscador, panel de administración, el comportamiento de la
    parte alta (listas, barra pegada, salto al buscar), el tutorial, la inicial
    y el crédito, la cotización (lo que se está viendo, en una imagen grande), el envío
-   del video, la sesión que se queda y el registro de uso.
+   del video, la sesión que se queda, el registro de uso y la página de productos
+   adicionales (los que no se venden: solo foto y video).
    Solo una parte:  SOLO=inicial,cotizacion node pruebas/prueba.js
    Uso:  node pruebas/prueba.js [carpeta-de-capturas]
    Los datos de datos.json tienen precios de asesor, puntos y valores
    comisionables inventados (el repositorio es público). */
 const path = require("path");
 const fs = require("fs");
-const { abrir, CLAVE_ADMIN } = require("./simulador.js");
+const { abrir, CLAVE_ADMIN, SB } = require("./simulador.js");
 const DATOS = require("./datos.json");
 const ESTADISTICAS = require("./estadisticas.json");   // lo que arma admin_estadisticas, con personas y cifras inventadas
 const os = require("os");
@@ -106,7 +107,7 @@ async function ingreso() {
   await p.locator(".login-btn").click();
   await p.waitForSelector(".lista-btn");
   await p.waitForTimeout(300);
-  igual(await s.textos(".lista-btn .lista-nom"), ["Tienda en Línea", "Lista General", "Compartir", "Repuestos", "Servicios"], "con vista completa, las cinco listas, con Servicios al final");
+  igual(await s.textos(".lista-btn .lista-nom"), ["Tienda en Línea", "Lista General", "Compartir", "Adicionales", "Repuestos", "Servicios"], "con vista completa, las seis: las listas de precios, Adicionales, Repuestos y Servicios al final");
   igual(await s.textos(".lista-btn.esp .lista-nom"), ["Compartir"], "solo el especial va resaltado");
   igual(await s.texto(".lista-btn.esp .lista-esp"), "Especial hasta 11 nov", "y dice que es especial y hasta cuándo");
   const esp = await p.evaluate(() => { const b = document.querySelector(".lista-btn.esp"), e = b.querySelector(".lista-esp b"), f = b.querySelector(".lista-esp i"), cb = getComputedStyle(b), ce = getComputedStyle(e);
@@ -116,7 +117,7 @@ async function ingreso() {
   igual(await p.evaluate(() => { try { return JSON.parse(localStorage.getItem("rw_sesion_datos_v1")).nombre; } catch (e) { return ""; } }), "Nelson", "el equipo recuerda quién entró, para no volver a pedir el DNI");
   ok(await s.cuenta(".accion-btn") === 2, "con Simulador de puntos y Buscador maestro");
   const pedidos = Array.from(new Set(s.registro.pedidos)).sort();
-  igual(pedidos, ["cot_grupos", "cot_servicios", "factores_credito", "piezas", "productos", "reglas_credito", "v_listas_vigentes"], "lee solo catálogos");
+  igual(pedidos, ["cot_grupos", "cot_servicios", "factores_credito", "piezas", "productos", "reglas_credito", "site_config", "v_listas_vigentes"], "lee solo catálogos (y de site_config, la fila de los productos adicionales)");
   await s.fin("ingreso");
 }
 
@@ -445,9 +446,9 @@ async function parteAlta() {
   const s = await sesion({ movil: true, cambiar: sinBono });
   const p = s.pagina;
   const b = await s.cajas(".lista-btn");
-  ok(b[0].y === b[1].y && b[1].y === b[2].y && b[3].y === b[4].y && b[3].y > b[0].y, "cinco listas: tres arriba y dos abajo");
-  ok(Math.abs(b[0].w - b[1].w) <= 1 && Math.abs(b[1].w - b[2].w) <= 1 && Math.abs(b[3].w - b[4].w) <= 1, "parejas, ninguna estirada sola");
-  ok(Math.abs(b[2].der - b[4].der) <= 1 && b[0].x === b[3].x, "y alineadas a los dos bordes");
+  ok(b.length === 6 && b[0].y === b[1].y && b[1].y === b[2].y && b[3].y === b[4].y && b[4].y === b[5].y && b[3].y > b[0].y, "seis listas (con Adicionales): tres arriba y tres abajo");
+  ok(b.every((x) => Math.abs(x.w - b[0].w) <= 1), "parejas, ninguna estirada sola");
+  ok(Math.abs(b[2].der - b[5].der) <= 1 && b[0].x === b[3].x, "y alineadas a los dos bordes");
   await s.lista("Repuestos");
   const cab0 = (await s.cajas(".header"))[0], alta0 = (await s.cajas(".nav-top"))[0], medio0 = (await s.cajas(".nav-medio"))[0];
   const seVa = cab0.h + alta0.h + medio0.h;   // en el celular también se va la franja del título
@@ -456,7 +457,7 @@ async function parteAlta() {
   const menu = (await s.cajas(".menu-fijo"))[0], barra = (await s.cajas(".sticky-nav"))[0];
   igual(menu.y, 0, "al bajar, el menú de listas queda fijo arriba");
   igual(barra.y, menu.aba, "y pegados debajo, el buscador y los filtros");
-  ok((await s.cajas(".lista-btn")).every((x) => x.y >= 0 && x.aba <= menu.aba), "con las cinco listas a la vista");
+  ok((await s.cajas(".lista-btn")).every((x) => x.y >= 0 && x.aba <= menu.aba), "con las seis listas a la vista");
   ok((await s.cajas(".header"))[0].aba <= 0 && (await s.cajas(".nav-medio"))[0].aba <= menu.aba, "la franja del título y el aviso se van con la página");
   ok(barra.aba <= 206 && barra.h <= 90, "lo fijo ocupa poco, aun con el especial más visible y la letra más grande: " + barra.aba + " px de 844");
   igual(await s.cuenta(".header-lista"), 0, "ya no hace falta el botón de la lista en la cabecera");
@@ -481,7 +482,7 @@ async function parteAlta() {
   const d = await sesion({ viewport: { width: 1280, height: 860 }, reloj: "2026-11-13T10:00:00-05:00" });
   const q = d.pagina;
   const c = await d.cajas(".lista-btn");
-  ok(c.every((x) => x.y === c[0].y) && c.every((x) => Math.abs(x.w - c[0].w) <= 1), "en escritorio las cinco listas van en una fila, iguales");
+  ok(c.every((x) => x.y === c[0].y) && c.every((x) => Math.abs(x.w - c[0].w) <= 1), "en escritorio las seis listas van en una fila, iguales");
   ok(/\+15%/.test(await d.texto(".bonus-pill")), "en la primera semana del período se ve el +15%");
   await q.evaluate(() => window.scrollTo(0, 1200)); await q.waitForTimeout(300);
   const cabD = (await d.cajas(".header"))[0], menuD = (await d.cajas(".menu-fijo"))[0], barraD = (await d.cajas(".sticky-nav"))[0];
@@ -512,7 +513,10 @@ async function parteAlta() {
     await e.lista("Repuestos");
     await e.pagina.evaluate(() => window.scrollTo(0, 1500)); await e.pagina.waitForTimeout(300);
     const fijo = (await e.cajas(".sticky-nav"))[0].aba;
-    ok(fijo <= (completa ? 226 : 206), quien + ": lo fijo ocupa " + fijo + " px de 640 (antes, " + (completa ? 230 : 207) + ")");
+    const cajasM = await e.cajas(".lista-btn");
+    igual(Array.from(new Set(cajasM.map((x) => x.y))).map((y) => cajasM.filter((x) => x.y === y).length), completa ? [3, 2, 2] : [3, 2],
+      quien + (completa ? ": con Tienda en Línea y Adicionales son siete botones, en tres filas" : ": cinco botones, en dos filas (Adicionales no sale hasta que tenga una foto o un video)"));
+    ok(fijo <= (completa ? 258 : 206), quien + ": lo fijo ocupa " + fijo + " px de 640" + (completa ? " (con la tercera fila; con seis botones eran 224)" : " (antes, 207)"));
     await e.foto("menu-dos-especiales-" + (completa ? "completa" : "asesor"));
     await e.fin("menú con dos especiales, " + quien);
   }
@@ -704,8 +708,8 @@ async function vistaAsesor() {
 /* ------------------------------------------------------------------ 7. si faltan las tablas nuevas, el portal sigue */
 async function respaldo() {
   titulo("Si la base no trae lo nuevo");
-  const a = await sesion({ movil: true, cambiar: (m) => { sinBono(m); delete m.servicios; delete m.grupos; } });
-  igual(await a.textos(".lista-btn .lista-nom"), ["Tienda en Línea", "Lista General", "Compartir", "Repuestos"], "sin cot_servicios no hay pestaña Servicios");
+  const a = await sesion({ movil: true, cambiar: (m) => { sinBono(m); delete m.servicios; delete m.grupos; delete m.vitrina; } });
+  igual(await a.textos(".lista-btn .lista-nom"), ["Tienda en Línea", "Lista General", "Compartir", "Repuestos"], "sin cot_servicios no hay pestaña Servicios, y sin la fila de los adicionales no hay botón Adicionales");
   await a.lista("Repuestos");
   ok(await a.cuenta(".tile") === 73 && await a.cuenta(".fila") === 0, "y sin cot_grupos Repuestos se ve en fichas, como antes");
   const b4 = await a.cajas(".lista-btn");
@@ -1405,6 +1409,181 @@ async function redondeo() {
   await s.fin("autocompra hacia arriba");
 }
 
+/* ------------------------------------------------------------------ 17. productos adicionales (lo pidió Nelson el 22/12/2026) */
+// «Una página que diga productos adicionales, donde podrán ver productos, no precios, porque no se venden; ahí más que
+// nada para tener foto y video, no precios ni puntos». No es una lista de precios: su nombre y sus productos vienen de
+// site_config (fila «vitrina»); la foto y el video de cada uno se suben en el panel, como los de cualquier producto. El
+// asesor ve cada producto cuando ya tiene foto o video; con vista completa se ven todos, para ir completándolos.
+const ADICIONALES = ["Joyita 1 L", "Juego de Bowls 3 piezas", "Tabla de cortar y cuchillo Santoku", "Tazas y cucharas medidoras", "Tazas de café", "Mini cafetera 1.3 L", "Botella de acero", "Juego de servir de 3 piezas"];
+const fotoSubida = (cod) => SB + "/storage/v1/object/public/imagenes/" + cod + "-1795000000000.webp";
+const videoSubido = (cod) => SB + "/storage/v1/object/public/videos/" + cod + "-1795000000001.mp4";
+// los bowls con foto y video, la joyita solo con foto y la botella solo con video
+const conFotosYVideos = (m) => {
+  m.config.imagenes["vt-juego-bowls"] = fotoSubida("vt-juego-bowls"); m.config.videos["vt-juego-bowls"] = videoSubido("vt-juego-bowls");
+  m.config.imagenes["vt-joyita-1l"] = fotoSubida("vt-joyita-1l");
+  m.config.videos["vt-botella-acero"] = videoSubido("vt-botella-acero");
+};
+// las fotos que sirve el Storage de mentira: una del repositorio, con el nombre de cada adicional
+function fotosDeAdicionales() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "rw-adicionales-"));
+  ["vt-juego-bowls", "vt-joyita-1l"].forEach((c) => fs.copyFileSync(path.join(RAIZ, "promociones", "389800.webp"), path.join(d, c + ".webp")));
+  return d;
+}
+async function adicionales() {
+  const cel = { movil: true, viewport: { width: 360, height: 640 } };
+  const fotos = [fotosDeAdicionales()];
+  const SIN_PRECIO = ".modal-box .mode-tabs, .modal-box .price-block, .modal-box .tab-bar, .modal-box .auto-ticket, .modal-box .points-note, .modal-box .incentives, .modal-box .quote-actions, .modal-box .pcard-code, .modal-box .ptag, .modal-box .gift-row";
+  const entrarAlPanel = async (s) => {
+    await s.pagina.locator(".admin-login input").fill(CLAVE_ADMIN); await s.pagina.locator(".admin-login .admin-btn-main").click();
+    await s.pagina.waitForSelector(".admin-tabs"); await s.pagina.waitForTimeout(500);
+  };
+
+  titulo("Productos adicionales: sin foto ni video, el asesor no ve la página; con vista completa se ven todos, para completarlos");
+  const a = await sesion(Object.assign({ cambiar: (m) => { sinBono(m); m.completa = false; } }, cel));
+  igual(await a.textos(".lista-btn .lista-nom"), ["Lista General", "Compartir", "Repuestos", "Servicios"], "asesor: mientras ningún adicional tenga foto ni video, el botón no sale");
+  await a.fin("adicionales, asesor sin nada cargado");
+
+  const s = await sesion(Object.assign({ cambiar: sinBono, fotos }, cel));
+  const p = s.pagina;
+  igual(await s.textos(".lista-btn .lista-nom"), ["Tienda en Línea", "Lista General", "Compartir", "Adicionales", "Repuestos", "Servicios"], "vista completa: «Adicionales» va después de las listas de precios y antes de Repuestos");
+  igual(await s.textos(".lista-btn.esp .lista-nom"), ["Compartir"], "y no va como especial");
+  await s.lista("Adicionales");
+  igual(await s.textos(".tile .tile-name"), ADICIONALES, "los ocho productos que pidió Nelson, en su orden");
+  ok(/No se venden por separado/.test(await s.texto(".aviso-lista")), "arriba dice que no se venden");
+  igual([await s.cuenta(".tile .vit-falta"), Array.from(new Set(await s.textos(".tile .tile-btn")))], [8, ["Completar"]], "cada uno dice que le falta la foto y el video, con su botón «Completar»");
+  const cuerpo = await s.texto(".main");
+  ok(!/S\/|\bpts\b|N°/.test(cuerpo), "sin precios, puntos ni número de producto → " + ((cuerpo.match(/.{0,25}(S\/|\bpts\b|N°).{0,25}/) || [""])[0]));
+  igual([await s.cuenta(".bonus-pill"), await s.textos(".accion-btn")], [0, ["Buscador maestro"]], "sin puntaje extra ni Simulador de puntos");
+  igual(await s.cuenta(".tile img"), 0, "y sin pedir fotos que no existen");
+  igual(await p.locator(".search-bar input").getAttribute("placeholder"), "Buscar por nombre…", "el buscador pide solo el nombre");
+  await p.locator(".search-bar input").fill("cafetera francesa"); await p.waitForTimeout(300);
+  igual(await s.textos(".tile .tile-name"), ["Mini cafetera 1.3 L"], "y encuentra también por el nombre oficial («cafetera francesa»)");
+  await p.locator(".search-bar input").fill("vt-"); await p.waitForTimeout(300);
+  igual(await s.cuenta(".tile"), 0, "pero no por el código interno");
+  await p.locator(".search-clear").click(); await p.waitForTimeout(250);
+  await s.foto("adicionales-por-completar", true);
+
+  await p.locator(".tile", { hasText: "Tazas de café" }).locator(".tile-btn").click(); await p.waitForTimeout(450);
+  igual([await s.texto(".modal-box .pcard-eti"), await s.texto(".modal-box .pcard-name")], ["Adicionales", "Tazas de café"], "la ficha lleva el nombre de la página y el del producto");
+  igual(await s.cuenta(SIN_PRECIO), 0, "sin pestañas de precio, cuotas, puntos, código ni «Compartir cotización»");
+  ok(/No se vende por separado: no tiene precio ni puntos/.test(await s.texto(".modal-box .vit-nota")), "dice que no se vende");
+  ok(/Solo tú lo ves por ahora/.test(await s.texto(".modal-box .vit-pend")), "y, a quien tiene vista completa, que los asesores todavía no lo ven");
+  igual(await s.textos(".modal-box .vit-pend-btns button"), ["Subir foto", "Subir video"], "con los dos botones para completarlo");
+  const bt = await s.cajas(".modal-box .vit-pend-btns button");
+  ok(bt.length === 2 && bt[0].y === bt[1].y && bt.every((x) => x.h <= 48), "lado a lado y cada uno en un renglón, en 360 px → " + JSON.stringify(bt.map((x) => [x.w, x.h])));
+  await p.waitForTimeout(700);
+  igual(await p.evaluate(() => typeof window.__cotizacion), "undefined", "no arma ninguna cotización");
+  await s.foto("adicionales-ficha-por-completar");
+
+  await p.locator(".modal-box .vit-pend-btns button", { hasText: "Subir video" }).click(); await p.waitForTimeout(300);
+  ok(await s.cuenta(".modal-box") === 0 && await s.cuenta(".admin-login") === 1, "«Subir video» cierra la ficha y abre el panel, que pide su clave");
+  await entrarAlPanel(s);
+  igual([await s.texto(".admin-tab.on"), await s.texto(".admin-catbtn.on")], ["Videos", "Productos adicionales"], "ya en Videos y con el filtro de los adicionales");
+  igual((await s.textos(".admin-imgname")).map((t) => t.replace(/^N° \d+ · /, "").trim()), ADICIONALES, "con los ocho en lista, cada uno con su «Subir MP4»");
+  const chip = (await s.cajas(".admin-catbtn.on"))[0], barra = (await s.cajas(".admin-catbar"))[0];
+  ok(chip.x >= barra.x - 1 && chip.der <= barra.der + 1, "el filtro elegido queda a la vista en su barra → " + JSON.stringify([chip.x, chip.der, barra.x, barra.der]));
+  ok(/no llevan precio ni puntos/.test((await s.textos(".admin-note")).join(" ")), "y el panel recuerda que no llevan precio y cuándo los ven los asesores");
+  await s.foto("adicionales-panel-videos");
+  await p.locator(".admin-tab", { hasText: "Imágenes" }).click(); await p.waitForTimeout(300);
+  igual([await s.texto(".admin-catbtn.on"), await s.cuenta(".admin-imgrow"), await s.cuenta(".admin-imgrow .admin-repprecio")], ["Productos adicionales", 8, 0], "en Imágenes, los mismos ocho, sin casillas de precio");
+  await p.locator(".admin-imgrow", { hasText: "Joyita 1 L" }).locator("input[type=file]").setInputFiles({ name: "joyita.webp", mimeType: "image/webp", buffer: fs.readFileSync(path.join(RAIZ, "promociones", "389800.webp")) });
+  await p.waitForTimeout(1400);   // sube y, a los 700 ms, guarda sola
+  const subidasA = await p.evaluate(() => window.__SIM.subidas.map((x) => x.join("/")));
+  ok(subidasA.length === 1 && /^imagenes\/vt-joyita-1l-\d+\.webp$/.test(subidasA[0]), "la foto se sube con el código del adicional → " + subidasA);
+  const guardado = (await s.rpc("guardar_config_tok")).pop();
+  ok(!!guardado && guardado.p_token === "tok-admin" && /\/imagenes\/vt-joyita-1l-\d+\.webp$/.test((guardado.p_data.imagenes || {})["vt-joyita-1l"] || ""), "y queda guardada como la de cualquier producto");
+  ok(!!guardado && !("vitrina" in guardado.p_data) && !("items" in guardado.p_data), "lo que guarda el panel no lleva la lista de adicionales (esa va en su propia fila: un panel abierto no la pisa)");
+  await p.locator(".admin-head .cart-close").click(); await p.waitForTimeout(400);
+  await p.waitForFunction(() => { const i = document.querySelector('.tile[data-pid="vitrina|vt-joyita-1l"] img'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 6000 }).catch(() => {});
+  igual(await p.evaluate(() => { const t = document.querySelector('.tile[data-pid="vitrina|vt-joyita-1l"]'), i = t && t.querySelector("img"); return t ? [!!(i && i.naturalWidth > 0), !!t.querySelector(".vit-falta"), t.querySelector(".tile-btn").textContent.trim()] : null; }),
+    [true, false, "Ver foto"], "al cerrar el panel, la Joyita ya sale con su foto y su botón «Ver foto»");
+  igual(await s.cuenta(".tile .vit-falta"), 7, "y los otros siete siguen por completar");
+  await s.fin("adicionales, vista completa");
+
+  titulo("Productos adicionales: lo que ve el asesor cuando ya tienen foto o video");
+  const b = await sesion(Object.assign({ cambiar: (m) => { sinBono(m); conFotosYVideos(m); m.completa = false; }, fotos }, cel));
+  const q = b.pagina;
+  igual(await b.textos(".lista-btn .lista-nom"), ["Lista General", "Compartir", "Adicionales", "Repuestos", "Servicios"], "el botón sale apenas uno tiene foto o video");
+  const c5 = await b.cajas(".lista-btn");
+  ok(c5[0].y === c5[1].y && c5[1].y === c5[2].y && c5[3].y === c5[4].y && c5[3].y > c5[0].y && Math.abs(c5[2].der - c5[4].der) <= 1 && c5[0].x === c5[3].x, "cinco listas: tres arriba y dos abajo, alineadas a los dos bordes");
+  const nb = await q.evaluate(() => { const x = Array.from(document.querySelectorAll(".lista-btn")).find((e) => /Adicionales/.test(e.textContent)), n = x.querySelector(".lista-nom");
+    return { renglones: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), sale: n.scrollWidth > x.clientWidth, letra: parseFloat(getComputedStyle(n).fontSize), alto: Math.round(x.getBoundingClientRect().height) }; });
+  ok(nb.renglones === 1 && !nb.sale && nb.letra >= 12.5 && nb.alto <= 62, "«Adicionales» entra en un renglón en 360 px, sin agrandar el botón → " + JSON.stringify(nb));
+  await b.lista("Adicionales");
+  igual(await b.textos(".tile .tile-name"), ["Joyita 1 L", "Juego de Bowls 3 piezas", "Botella de acero"], "solo los que ya tienen algo que mostrar");
+  igual(await b.textos(".tile .tile-btn"), ["Ver foto", "Ver video", "Ver video"], "con «Ver foto» o «Ver video» según lo que tengan");
+  igual([await b.cuenta(".tile .vit-falta"), await b.cuenta(".tile .ptag"), await b.textos(".tile .tile-vid")], [0, 0, ["Video"]], "sin avisos de lo que falta ni número; el que tiene foto y video lleva la marca «Video»");
+  await q.waitForFunction(() => { const im = Array.from(document.querySelectorAll(".tile img")); return im.length === 2 && im.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 8000 }).catch(() => {});
+  igual(await q.evaluate(() => Array.from(document.querySelectorAll(".tile img")).map((i) => i.naturalWidth > 0)), [true, true], "las fotos subidas en el panel cargan");
+  const altos = await q.evaluate(() => Array.from(document.querySelectorAll(".tile .tile-btn")).map((x) => Math.round(x.getBoundingClientRect().height)));
+  ok(altos.every((h) => h <= 46), "los botones, en un renglón → " + altos);
+  ok(!/S\/|\bpts\b/.test(await b.texto(".grid")), "sin precios ni puntos");
+  await b.foto("adicionales-asesor", true);
+
+  await q.locator(".tile", { hasText: "Bowls" }).locator(".tile-img").click(); await q.waitForTimeout(500);
+  igual([await b.cuenta(".modal-box .lazy-img"), await b.cuenta(".modal-box .play-overlay"), await b.texto(".modal-box .vid-wa")], [1, 1, "Enviar video"], "al tocar la foto: la foto grande, «Ver video» y «Enviar video»");
+  igual(await b.cuenta(SIN_PRECIO + ", .modal-box .vit-pend"), 0, "sin precios, y sin los avisos que son para quien los completa");
+  await b.foto("adicionales-ficha");
+  await q.locator(".modal-box .play-overlay").click(); await q.waitForTimeout(400);
+  igual(await q.evaluate(() => { const v = document.querySelector(".modal-box video"); return v ? v.getAttribute("src") : ""; }), videoSubido("vt-juego-bowls"), "«Ver video» lo reproduce ahí mismo");
+  igual(await b.cuenta(".modal-box .fv-wa"), 1, "con el botón de WhatsApp para enviarlo");
+  await q.locator(".modal-box .fv-mini").click(); await q.waitForTimeout(250);
+  await b.cerrarFicha();
+  await q.locator(".tile", { hasText: "Bowls" }).locator(".tile-btn").click(); await q.waitForTimeout(500);
+  igual([await b.cuenta(".modal-box video"), await b.cuenta(".modal-box .play-overlay")], [1, 0], "el botón «Ver video» abre la ficha con el video ya puesto");
+  const altoV = (await b.cajas(".modal-box .modal-img"))[0].h;
+  ok(altoV >= 300, "y más grande que en una ficha con precios (250 px) → " + altoV + " px");
+  await q.locator(".modal-box .fv-mini").click(); await q.waitForTimeout(250);
+  igual([await b.cuenta(".modal-box .lazy-img"), await b.cuenta(".modal-box .play-overlay")], [1, 1], "la X del video vuelve a la foto");
+  await b.cerrarFicha();
+  await q.locator(".tile", { hasText: "Joyita" }).locator(".tile-btn").click(); await q.waitForTimeout(450);
+  igual([await b.cuenta(".modal-box .lazy-img"), await b.cuenta(".modal-box .play-overlay"), await b.cuenta(".modal-box .vid-wa"), await b.cuenta(".modal-box .vit-pend")], [1, 0, 0, 0], "el que solo tiene foto: la foto, sin botones de video");
+  await b.cerrarFicha();
+  await q.locator(".tile", { hasText: "Botella" }).locator(".tile-img").click(); await q.waitForTimeout(450);
+  igual([await b.cuenta(".modal-box video"), await b.cuenta(".modal-box .vit-pend")], [1, 0], "el que solo tiene video arranca con el video");
+  await q.locator(".modal-box .fv-mini").click(); await q.waitForTimeout(250);
+  igual([await b.cuenta(".modal-box .play-overlay"), await b.texto(".modal-box .vit-sin")], [1, ""], "y al cerrarlo queda el botón para verlo otra vez, sin un rótulo de foto debajo");
+  await b.cerrarFicha();
+  const ev = await b.eventos();
+  ok(ev.some((e) => e.tipo === "ver_lista" && e.lista === "vitrina"), "el registro de uso anota que abrió la página");
+  const vp = ev.filter((e) => e.tipo === "ver_producto" && e.lista === "vitrina");
+  ok(vp.length === 4 && vp.every((e) => /^vt-/.test(e.codigo) && !!e.nombre && !("precio" in e)), "cada ficha abierta, con su código y su nombre, sin precio → " + JSON.stringify(vp[0]));
+  igual(ev.filter((e) => e.tipo === "ver_video").map((e) => e.codigo), ["vt-juego-bowls", "vt-juego-bowls", "vt-botella-acero"], "y cada video visto");
+  await b.fin("adicionales, asesor");
+
+  const c = await sesion(Object.assign({ cambiar: (m) => { sinBono(m); conFotosYVideos(m); }, fotos }, cel));
+  const r = c.pagina;
+  await c.lista("Adicionales");
+  igual([await c.cuenta(".tile"), await c.cuenta(".tile .vit-falta")], [8, 5], "con vista completa se ven los ocho: tres listos y cinco por completar");
+  await r.locator(".tile", { hasText: "Joyita" }).locator(".tile-btn").click(); await r.waitForTimeout(450);
+  igual([await c.texto(".modal-box .vit-pend p"), await c.textos(".modal-box .vit-pend-btns button")], ["Todavía no tiene video.", ["Subir video"]], "al que le falta el video se lo dice, con su botón");
+  await c.cerrarFicha();
+  await r.locator(".tile", { hasText: "Botella" }).locator(".tile-img").click(); await r.waitForTimeout(450);
+  igual([await c.texto(".modal-box .vit-pend p"), await c.textos(".modal-box .vit-pend-btns button")], ["Todavía no tiene foto.", ["Subir foto"]], "y al que le falta la foto");
+  await r.locator(".modal-box .vit-pend-btns button", { hasText: "Subir foto" }).click(); await r.waitForTimeout(300);
+  await entrarAlPanel(c);
+  igual([await c.texto(".admin-tab.on"), await c.texto(".admin-catbtn.on")], ["Imágenes", "Productos adicionales"], "«Subir foto» abre el panel en Imágenes, con los adicionales");
+  await c.fin("adicionales, vista completa con algunos listos");
+
+  titulo("Productos adicionales: el nombre de la página y sus productos vienen de la base");
+  const d = await sesion(Object.assign({ cambiar: (m) => { sinBono(m); m.completa = false;
+    m.vitrina.nombre = "Regalos"; m.vitrina.titulo = "Regalos y premios"; m.vitrina.nota = "Los regalos del mes.";
+    m.vitrina.items[1].foto = "389800";                                        // foto del repositorio (promociones/389800.webp): sale sin subir nada
+    m.vitrina.items[2].activo = false; m.vitrina.items[2].foto = "389900";     // apagado: no sale aunque tenga foto
+    m.vitrina.items.push({ codigo: "vt-juego-bowls", nombre: "Repetido", foto: "389900" }, { codigo: "vt-nuevo", nombre: "Nuevo de prueba", detalle: "Edición de aniversario", foto: "390100" }, { nombre: "Sin código", foto: "390200" });
+  } }, cel));
+  igual(await d.textos(".lista-btn .lista-nom"), ["Lista General", "Compartir", "Regalos", "Repuestos", "Servicios"], "el botón lleva el nombre que diga la base");
+  await d.lista("Regalos");
+  igual(await d.texto(".aviso-lista"), "Los regalos del mes.", "y su aviso");
+  igual(await d.textos(".tile .tile-name"), ["Juego de Bowls 3 piezas", "Nuevo de prueba"], "salen el que trae foto del repositorio y uno agregado; no el apagado, el repetido ni el que no tiene código");
+  await d.pagina.waitForFunction(() => document.querySelectorAll(".tile img").length === 2, null, { timeout: 5000 }).catch(() => {});
+  igual(await d.pagina.evaluate(() => Array.from(document.querySelectorAll(".tile img")).map((i) => i.getAttribute("src"))), ["/promociones/389800.webp", "/promociones/390100.webp"], "cada uno con su foto del repositorio");
+  await d.pagina.locator(".tile", { hasText: "Nuevo de prueba" }).locator(".tile-btn").click(); await d.pagina.waitForTimeout(450);
+  igual([await d.texto(".modal-box .pcard-eti"), await d.texto(".modal-box .pcard-det")], ["Regalos", "Edición de aniversario"], "la ficha lleva el nombre de la página y el detalle del producto");
+  await d.cerrarFicha();
+  await d.fin("adicionales con otro nombre");
+}
+
 /* ------------------------------------------------------------------ 13. el video: preparación, envío, segundo toque y respaldo por enlace */
 async function video() {
   const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
@@ -1538,7 +1717,7 @@ async function permanencia() {
   titulo("La sesión se queda aunque falle la red");
   const NELSON = { token: "tok-asesor", nombre: "Nelson", celular: "987654321", completa: true };
   const a = await sesion({ movil: true, recordada: NELSON, fallaValida: -1, cambiar: sinBono });
-  igual([await a.cuenta(".login-box"), (await a.textos(".lista-btn .lista-nom")).length], [0, 5], "sin red, quien ya entró en este equipo pasa directo, con su vista completa");
+  igual([await a.cuenta(".login-box"), (await a.textos(".lista-btn .lista-nom")).length], [0, 6], "sin red, quien ya entró en este equipo pasa directo, con su vista completa");
   await a.pagina.locator(".header-cuenta").click(); await a.pagina.waitForTimeout(200);
   ok(/Nelson/.test(await a.texto(".cuenta-menu")), "y el portal recuerda quién es");
   igual(await a.pagina.evaluate(() => localStorage.getItem("rw_sesion_v1")), "tok-asesor", "la sesión sigue guardada");
@@ -1548,7 +1727,7 @@ async function permanencia() {
   const b = await sesion({ movil: true, fallaValida: 1, cambiar: sinBono });
   igual([await b.cuenta(".login-box"), await b.textos(".lista-btn .lista-nom")], [0, ["Lista General", "Compartir", "Repuestos", "Servicios"]], "si la base no responde y el equipo no recuerda más datos, igual entra (con la vista básica) en vez de pedir el DNI");
   await b.pagina.waitForTimeout(3400);
-  igual((await b.textos(".lista-btn .lista-nom")).length, 5, "a los pocos segundos reintenta sola y, cuando la base responde, completa la vista");
+  igual((await b.textos(".lista-btn .lista-nom")).length, 6, "a los pocos segundos reintenta sola y, cuando la base responde, completa la vista");
   igual((await b.rpc("asesor_sesion_valida")).length, 2, "con un solo reintento");
   const v = await b.eventos("visita");
   ok(v.length === 1 && v[0].dispositivo === "Escritorio" && !!v[0].navegador && /x/.test(v[0].pantalla) && v[0].zona === "America/Lima", "la visita queda registrada una vez, con el equipo, el navegador, la pantalla y la zona → " + JSON.stringify(v[0]));
@@ -1565,7 +1744,7 @@ async function permanencia() {
   await c.pagina.locator(".login-input").fill("40123456"); await c.pagina.locator(".login-btn").click(); await c.pagina.waitForSelector(".lista-btn");
   igual(await c.pagina.evaluate(() => { const d = JSON.parse(localStorage.getItem("rw_sesion_datos_v1") || "{}"); return [localStorage.getItem("rw_sesion_v1"), d.token, d.nombre, d.completa]; }), ["tok-asesor", "tok-asesor", "Nelson", true], "al entrar con el DNI queda guardada la sesión y lo que se recuerda de ella");
   await c.pagina.reload(); await c.pagina.waitForSelector(".lista-btn, .login-box"); await c.pagina.waitForTimeout(400);
-  igual([await c.cuenta(".login-box"), await c.cuenta(".lista-btn")], [0, 5], "y al volver a abrir el portal ya no pide el DNI");
+  igual([await c.cuenta(".login-box"), await c.cuenta(".lista-btn")], [0, 6], "y al volver a abrir el portal ya no pide el DNI");
   await c.fin("sesión que ya no vale");
 
   titulo("Registro de uso: si no hay señal, no se pierde");
@@ -1602,7 +1781,7 @@ async function permanencia() {
 
 (async () => {
   const solo = process.env.SOLO || "";
-  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera, flash, redondeo };
+  const todas = { ingreso, vistaAsesor, permanencia, ganancia, inicial, cotizacion, repuestos, servicios, parteAlta, admin, respaldo, tutorial, compartir, video, opera, flash, redondeo, adicionales };
   for (const [n, fn] of Object.entries(todas)) {
     if (solo && solo.split(",").indexOf(n) < 0) continue;
     try { await fn(); } catch (e) { fallan++; console.log("  ✗ " + n + " se cayó: " + String(e.message || e).split("\n")[0]); }

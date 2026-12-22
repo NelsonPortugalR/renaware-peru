@@ -493,7 +493,7 @@
   };
   var norm = (s = "") => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   var matchProduct = (p, q, reglas) => {
-    const base = norm(`${p.name} ${p.alias || ""} ${p.busca || ""} ${p.esServicio ? "" : p.codigo} ${p.esCat ? "" : "n " + p.orden}`);   // un servicio no tiene código ni número que buscar
+    const base = norm(`${p.name} ${p.alias || ""} ${p.busca || ""} ${p.esServicio || p.esVitrina ? "" : p.codigo} ${p.esCat || p.esVitrina ? "" : "n " + p.orden}`);   // un servicio o un adicional no tiene código ni número que buscar
     let text = base;
     if (reglas && reglas.length) {
       const extra = reglas.filter((r) => r && r.termino && r.aplicaA && base.includes(norm(r.aplicaA))).map((r) => norm(r.termino));
@@ -536,15 +536,18 @@
     const g = GRUPOS_ESPECIALES.find((x) => x.test(n));
     return g ? g.key : "esp-otros";
   };
-  var ORDEN_LISTAS = ["tienda-online", "general", "navidad-magica", "flash-navideno", "compartir", "primavera", "especiales-distincion", "tu-agosto", "flash-patrio", "adicionales", "repuestos", "servicios"];
-  var LISTAS_FIJAS = ["tienda-online", "general", "adicionales", "repuestos", "servicios"];
+  // «vitrina» no es una lista de precios: es la página de los productos adicionales, los que no se venden (llegan con una
+  // promoción, de regalo o como premio). Solo trae su foto y su video. Ojo: «adicionales» es otra cosa, la lista de Rena
+  // Ware de productos con descuento que acompañan a un especial (la de Fiestas Patrias).
+  var ORDEN_LISTAS = ["tienda-online", "general", "navidad-magica", "flash-navideno", "compartir", "primavera", "especiales-distincion", "tu-agosto", "flash-patrio", "adicionales", "vitrina", "repuestos", "servicios"];
+  var LISTAS_FIJAS = ["tienda-online", "general", "adicionales", "vitrina", "repuestos", "servicios"];
   var LISTAS_VISTA_COMPLETA = ["tienda-online"];
   var MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
   var diaMesCorto = (f) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ""));
     return m ? Number(m[3]) + " " + MESES_CORTOS[Number(m[2]) - 1] : "";
   };
-  var ETIQUETA_CORTA = { "tienda-online": "Tienda en L\xEDnea", "general": "Lista General", "navidad-magica": "Navidad M\xE1gica", "flash-navideno": "Flash Navide\xF1o", "compartir": "Compartir", "primavera": "Primavera", "especiales-distincion": "Especiales", "tu-agosto": "Tu Agosto", "flash-patrio": "Flash Patrio", "adicionales": "Adicionales", "repuestos": "Repuestos", "servicios": "Servicios" };
+  var ETIQUETA_CORTA = { "tienda-online": "Tienda en L\xEDnea", "general": "Lista General", "navidad-magica": "Navidad M\xE1gica", "flash-navideno": "Flash Navide\xF1o", "compartir": "Compartir", "primavera": "Primavera", "especiales-distincion": "Especiales", "tu-agosto": "Tu Agosto", "flash-patrio": "Flash Patrio", "adicionales": "Adicionales", "vitrina": "Adicionales", "repuestos": "Repuestos", "servicios": "Servicios" };
   var TODAS_KEY = "__todas__";
   var SIGLAS = new Set(["I", "II", "III", "IV", "V", "VI", "L", "ML", "CM", "UV", "EM", "LX", "CTU", "UCU", "RWF", "IC", "LED", "USB", "TV"]);
   var PROPIOS = ["rena ware", "rena lite", "rena signature", "renawok", "aqua nano", "nutrex press", "nutrex", "aeroquattro", "zylstra", "max cooker", "king cooker", "queen cooker", "super deluxe cooker", "multi cooker", "contessa", "princesa", "saucier", "saucepan", "rondeau", "santoku", "chef", "gourmet", "jumbo", "\xE9lite", "elite"];
@@ -674,6 +677,52 @@
       precioTexto: s.precio_texto || ""
     };
   };
+  // ---- Productos adicionales («vitrina»): los que no se venden (llegan con una promoción, de regalo o como premio). La
+  // página es para tener su foto y su video: sin precios, puntos ni cotización (Nelson, 22/12/2026). El nombre de la
+  // página, su aviso y sus productos vienen de la base (site_config, fila «vitrina»); la foto y el video de cada uno se
+  // suben en el panel como los de cualquier producto, con su código («vt-…»).
+  var leerVitrina = (d) => {
+    const txt = (v, def) => typeof v === "string" && v.trim() ? v.trim() : def;
+    const vistos = {};
+    const items = (d && Array.isArray(d.items) ? d.items : [])
+      .filter((x) => x && typeof x.codigo === "string" && x.codigo && typeof x.nombre === "string" && x.nombre.trim() && x.activo !== false && !vistos[x.codigo] && (vistos[x.codigo] = true))
+      .map((x, i) => Object.assign({}, x, { orden: Number(x.orden) || i + 1 }))
+      .sort((a, b) => a.orden - b.orden);
+    return { nombre: txt(d && d.nombre, "Adicionales"), titulo: txt(d && d.titulo, "Productos adicionales"), nota: txt(d && d.nota, ""), items };
+  };
+  var normVitrina = (x) => ({
+    id: "vitrina|" + x.codigo,
+    lista: "vitrina",
+    orden: x.orden,
+    categoria: null,
+    grupo: null,
+    catRaw: "",
+    sub: "",
+    name: x.nombre.trim(),
+    titulo: x.nombre.trim(),
+    detalleCorto: "",
+    detalle: typeof x.detalle === "string" ? x.detalle.trim() : "",
+    busca: (typeof x.busca === "string" ? x.busca : "") + " " + (typeof x.detalle === "string" ? x.detalle : ""),
+    codigo: x.codigo,
+    alias: "",
+    points: 0,
+    regularPrice: null,
+    cashPrice: null,
+    autoPrice: null,
+    internalCommission: 0,
+    valorComisionable: 0,
+    image: typeof x.foto === "string" && x.foto ? rutaFoto(x.foto) : "",   // sin foto en el repositorio: vale la que se suba en el panel
+    bonoAplica: false,
+    regaloDB: "",
+    piezasClave: null,
+    componentes: null,
+    precioAsesorFijo: null,
+    precioManual: null,
+    gift: "",
+    esVitrina: true
+  });
+  // ¿Ya tiene algo que mostrar? Un adicional sin foto ni video no sale para los asesores
+  var vitrinaLista = (p, imagenes, videos) => !!(p.image || (imagenes && imagenes[p.codigo]) || (videos && videos[p.codigo]));
   var aplicarReglas = (reglas, factores) => {
     if (reglas) {
       if (reglas.pct_inicial_minima != null) CONFIG.inicialMinPercent = Number(reglas.pct_inicial_minima);
@@ -725,10 +774,11 @@
       aviso: l.aviso || "",
       orden: l.orden || 99
     })).sort((a, b) => posLista(a.key) - posLista(b.key) || a.orden - b.orden);
-    const [piezas, servicios, grupos] = await Promise.all([
+    const [piezas, servicios, grupos, filaVitrina] = await Promise.all([
       q("piezas?select=*").catch(() => []),
       q("cot_servicios?activo=eq.true&select=*&order=orden").catch(() => []),
-      q("cot_grupos?select=*&order=orden").catch(() => [])
+      q("cot_grupos?select=*&order=orden").catch(() => []),
+      q("site_config?id=eq.vitrina&select=data").catch(() => [])
     ]);
     const defs = Array.isArray(grupos) ? grupos : [];
     const servs = Array.isArray(servicios) ? servicios : [];
@@ -736,6 +786,12 @@
     if (servs.some((x) => x.tipo !== "sin_precio") && !vigentes.some((l) => l.key === "servicios")) {
       const general = defs.find((g) => g.lista_id === "servicios" && g.grupo === "*");
       vigentes.push({ key: "servicios", label: "Servicios", credito: false, contado: true, autocompra: true, mezcla: false, labelCorto: "Servicios", soloTerceros: false, sinPuntos: true, actualizada: servs.map((x) => x.updated_at || "").sort().pop() || null, factorCliente: null, aviso: general && general.nota || "", orden: 99 });
+      vigentes.sort((a, b) => posLista(a.key) - posLista(b.key) || a.orden - b.orden);
+    }
+    // Los productos adicionales tampoco son una lista de precios de la base (no se venden): su página se arma aquí
+    const vitrina = leerVitrina(Array.isArray(filaVitrina) && filaVitrina[0] ? filaVitrina[0].data : null);
+    if (vitrina.items.length && !vigentes.some((l) => l.key === "vitrina")) {
+      vigentes.push({ key: "vitrina", label: vitrina.titulo, credito: false, contado: false, autocompra: false, mezcla: false, labelCorto: vitrina.nombre, soloTerceros: false, sinPuntos: true, vitrina: true, actualizada: null, factorCliente: null, aviso: vitrina.nota, orden: 99 });
       vigentes.sort((a, b) => posLista(a.key) - posLista(b.key) || a.orden - b.orden);
     }
     // una lista se muestra como catálogo (grupos, notas y precio a la vista) si tiene grupos definidos en cot_grupos
@@ -750,6 +806,7 @@
     });
     const sinPrecio = [];
     if (activas.has("servicios")) servs.forEach((x) => { const n = normServicio(x); if (x.tipo === "sin_precio") sinPrecio.push(n); else items.push(n); });
+    if (activas.has("vitrina")) vitrina.items.forEach((x) => items.push(normVitrina(x)));
     return { piezas: piezas || [], listas: vigentes, productos: items, grupos: defs, sinPrecio };
   }
   // Arma la vista de catálogo de una lista: secciones (el grupo), bloques (el subgrupo) y filas.
@@ -1187,6 +1244,21 @@
     useEffect(() => { setConFoto(false); }, [src]);
     return h("div", { className: `tile ${cartQty > 0 ? "in-cart" : ""}`, "data-pid": product.id }, h("div", { className: "tile-img", onClick: () => onOpen(product.id) }, h(LazyImage, { key: src, src, alt: product.name, codigo: product.codigo, onFoto: setConFoto }), !conFoto && h("span", { className: "ptag", style: { background: "var(--blue)" } }, "N\xB0 ", product.orden), !conFoto && product.gift && h("span", { className: "tile-gift" }, h(GiftSvg, null)), cartQty > 0 && h("span", { className: "tile-cart" }, cartQty)), h("div", { className: "tile-name" }, product.name), h("button", { className: "tile-btn", onClick: () => onOpen(product.id) }, h(TagSvg, null), " Ver precio"));
   });
+  // Mosaico de un producto adicional: su foto y, si tiene video, el botón para verlo. Sin número ni precio.
+  // El que no tiene foto ni video solo lo ve quien tiene vista completa, marcado para completarlo.
+  var VitrinaTile = ({ product, onOpen, imageOverrides, videoLinks }) => {
+    const src = imgSrc(product, imageOverrides);
+    const conVideo = !!videoEmbed(videoSrc(product, videoLinks));
+    const falta = !src && !conVideo;
+    return h("div", { className: "tile vit" + (falta ? " falta" : ""), "data-pid": product.id },
+      h("div", { className: "tile-img", onClick: () => onOpen(product.id) },
+        src ? h(LazyImage, { key: src, src, alt: product.name, codigo: "" })
+          : h("div", { className: "img-fallback vit-sin" }, conVideo ? h(PlaySvg, { s: 30 }) : h(CameraSvg, { s: 28 }), h("span", null, conVideo ? "Solo video" : "Sin foto")),
+        conVideo && src && h("span", { className: "tile-vid" }, h(PlaySvg, { s: 13 }), "Video")),
+      h("div", { className: "tile-name" }, product.name),
+      falta && h("span", { className: "vit-falta" }, "Falta foto y video"),
+      h("button", { className: "tile-btn", onClick: () => onOpen(product.id, conVideo) }, falta ? null : conVideo ? h(PlaySvg, { s: 15 }) : h(CameraSvg, { s: 15 }), falta ? "Completar" : conVideo ? " Ver video" : " Ver foto"));
+  };
   var WhatsappSvg = ({ s = 16 }) => h("svg", { width: s, height: s, viewBox: "0 0 24 24", fill: "currentColor" }, h("path", { d: "M.057 24l1.687-6.163a11.867 11.867 0 0 1-1.587-5.946C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 0 1 8.413 3.488 11.824 11.824 0 0 1 3.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 0 1-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 0 0 1.514 5.26l-.999 3.648 3.974-1.207zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" }));
   var CameraSvg = ({ s = 18 }) => h("svg", { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, h("path", { d: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" }), h("circle", { cx: "12", cy: "13", r: "4" }));
   // Qué se manda al compartir un archivo (video o cotización). En iPhone y iPad, WhatsApp no se lleva bien con archivo
@@ -2103,6 +2175,43 @@
     };
     return h("div", { className: "modal-overlay", onClick: onClose }, h("div", { className: `modal-box ${auto ? "mode-auto" : ""}`, onClick: (e) => e.stopPropagation() }, !playing && h("button", { className: "modal-close", onClick: onClose }, h(XSvg, { s: 18 })), h("div", { className: "modal-scroll" }, h("div", { className: `modal-img ${playing && embed ? "playing" : ""} ${esCat ? "baja" : ""}` }, playing && embed ? h("div", { className: "modal-video" }, embed.type === "youtube" ? h(YouTubePlayer, { id: embed.id, onBack: () => setPlaying(false) }) : embed.type === "video" ? h(FileVideoPlayer, { src: embed.src, name: product.name, shareText: textoVideo, codigo: product.codigo, onBack: () => setPlaying(false) }) : h(React.Fragment, null, h("button", { className: "video-back", onClick: () => setPlaying(false) }, h(XSvg, { s: 13 }), " Imagen"), h("iframe", { src: embed.src, title: "Video del producto", allow: "autoplay; encrypted-media; fullscreen", allowFullScreen: true }))) : h(React.Fragment, null, h(LazyImage, { key: src, src, alt: product.name, codigo: product.codigo, onFoto: setConFoto }), !conFoto && !esCat && h("span", { className: "ptag", style: { background: "var(--blue)" } }, "N\xB0 ", product.orden), embed && h("div", { className: "play-overlay", onClick: () => { rastrear("ver_video", { lista: product.lista, codigo: product.codigo, nombre: product.name }); setPlaying(true); } }, h("div", { className: "play-btn" }, h("div", { className: "play-circle" }, h(PlaySvg, { s: 26 })), h("span", { className: "play-label" }, "Ver video"))), embed && h(BotonVideoWa, { src: embed.type === "video" ? embed.src : videoUrl, name: product.name, shareText: textoVideo, pill: true, esArchivo: embed.type === "video", codigo: product.codigo, precarga: true }))), h("div", { className: "modal-info" }, esCat && h("div", { className: "pcard-eti" }, product.catRaw, product.sub && !product.detalleCorto ? " \xB7 " + product.sub : ""), h("h3", { className: "pcard-name" }, esCat ? product.titulo || product.name : product.name), esCat && product.detalleCorto && h("p", { className: "pcard-det" }, product.detalleCorto), esCat && product.detalle && product.detalle !== product.detalleCorto && h("p", { className: "pcard-det" }, product.detalle), !product.esServicio && h("div", { className: "pcard-code" }, "C\xF3d. ", product.codigo), product.gift && h("div", { className: "gift-row" }, h(GiftSvg, null), h("span", null, "De Regalo: ", product.gift)), permiteAuto && h("div", { className: "mode-tabs" }, h("button", { className: `mode-tab ${!auto ? "on" : ""}`, onClick: () => setModo("cliente") }, "Precio Cliente"), h("button", { className: `mode-tab ${auto ? "on auto" : ""}`, onClick: () => setModo("auto") }, esCat ? "Precio Asesor" : "Precio Autocompra")), esCat ? h("div", { className: "pcard-content fade-in", key: auto ? "asesor" : "cliente" }, h(PrecioCatalogo, { product, auto, autoPrice, descuento, nota: notaGrupo, aviso: reglasLista && reglasLista.aviso })) : !auto ? h("div", { className: "pcard-content fade-in" }, h(PaymentBlock, { base: product.cashPrice, auto: false, summaryMode: "cliente", soloContado: !permiteCredito, pagoTotal: !permiteCredito, priceData: { regularPrice: product.regularPrice, cashPrice: product.cashPrice, hasPromo }, onState: setPayState }), h("div", { className: "points-note" }, h(SparkSvg, null), h("span", null, bonoVigente2 ? h(React.Fragment, null, "Esta venta da ", h("strong", null, product.points.toLocaleString("es-PE"), " pts"), ". Con el +", bonoInfo.porcentaje, "% vigente llega a ", h("strong", { className: "pts-alto" }, pts.toLocaleString("es-PE"), " pts"), ".") : h(React.Fragment, null, "Esta venta da ", h("strong", null, pts.toLocaleString("es-PE"), " pts"), "."))), muestraPremio && h(GananciaVenta, { vc: product.valorComisionable, puntos: pts })) : h("div", { className: "pcard-content fade-in" }, h(PaymentBlock, { base: autoPrice, auto: true, baseCliente: product.cashPrice, comparativo: true, summaryMode: "auto", priceData: { regularPrice: product.regularPrice, cashPrice: product.cashPrice, autoPrice, descuento, hasPromo }, onState: setPayState }), h("div", { className: "incentives" }, h("div", { className: "inc-header" }, h(SparkSvg, null), h("span", null, bonoVigente2 ? h(React.Fragment, null, "Esta autocompra da ", h("strong", null, product.points.toLocaleString("es-PE"), " pts"), ". Con el +", bonoInfo.porcentaje, "% vigente llega a ", h("strong", { className: "pts-alto" }, pts.toLocaleString("es-PE"), " pts"), ".") : h(React.Fragment, null, "Esta autocompra te da ", h("strong", null, pts.toLocaleString("es-PE"), " pts"), "."))), muestraPremio && (!metaInfo.alcanzado ? h("div", { className: "inc-level pending" }, h("p", null, "Si te encuentras en tus primeras 4 semanas, te faltan ", h("strong", null, "solo ", metaInfo.faltante, " pts"), " y ", h("strong", null, "solo ", metaInfo.meta.afiliados, " afiliados"), " para ganar:"), h("div", { className: "prize-row" }, h(TrophySvg, null), h("span", null, metaInfo.meta.premio))) : h("div", { className: "inc-level achieved" }, h("p", null, metaInfo.esTope ? "\xA1Felicidades!" : "\xA1Excelente!", " Si te encuentras en tus primeras 4 semanas, con ", h("strong", null, "solo ", metaInfo.meta.afiliados, " afiliados"), " ganas:"), h("div", { className: "prize-row ok" }, h(TrophySvg, null), h("span", null, metaInfo.meta.premio))))), muestraPremio && h(GananciaEquipo, { vc: product.valorComisionable, puntos: pts })))), h("div", { className: "modal-foot" }, opera && h(AyudaOpera, { que: "imagen", alterno: "Guardar la imagen", onAlterno: () => { const f = operaRef.current; setOpera(false); if (f) { descargar(f); anotarCot("compartir", "descarga", { opera: true }); setCapMsg("La imagen se guard\xF3 en tu celular. En WhatsApp, adj\xFAntala con el clip."); } }, onChrome: (conSesion) => anotarCot("compartir", "opera_chrome", { con_sesion: conSesion }, true) }), capErr && h("div", { className: "cap-err" }, capErr), capMsg && h("div", { className: "cap-ok" }, capMsg), h("div", { className: "quote-actions" }, h("button", { className: `share-quote-btn ${pendiente ? "lista" : ""}`, onClick: shareQuote, disabled: capturing }, h(ShareSvg, { s: 17 }), " ", capturing ? "Preparando\u2026" : pendiente ? "Enviar la imagen" : "Compartir cotizaci\xF3n")))));
   };
+  // Ficha de un producto adicional: la foto grande y el video (verlo y enviarlo por WhatsApp). No tiene precios, cuotas,
+  // puntos ni cotización. `autoVideo`: se abrió con «Ver video» y arranca con el video. `verTodo`: quien tiene vista
+  // completa ve qué le falta y va directo al panel a subirlo.
+  var VitrinaModal = ({ product, lista, imageOverrides, videoLinks, textoVideo, autoVideo, verTodo, onAdmin, onClose }) => {
+    const src = imgSrc(product, imageOverrides);
+    const videoUrl = videoSrc(product, videoLinks);
+    const embed = videoEmbed(videoUrl);
+    const [playing, setPlaying] = useState(!!(embed && (autoVideo || !src)));   // sin foto, lo que hay que ver es el video
+    const anotarVideo = () => rastrear("ver_video", { lista: product.lista, codigo: product.codigo, nombre: product.name });
+    useEffect(() => { if (embed && (autoVideo || !src)) anotarVideo(); }, []);
+    const nombreLista = lista ? lista.labelCorto || lista.label : "Adicionales";
+    const dondeSubir = lista ? lista.label : "Productos adicionales";
+    return h("div", { className: "modal-overlay", onClick: onClose }, h("div", { className: "modal-box vit", onClick: (e) => e.stopPropagation() },
+      !playing && h("button", { className: "modal-close", onClick: onClose, "aria-label": "Cerrar" }, h(XSvg, { s: 18 })),
+      h("div", { className: "modal-scroll" },
+        h("div", { className: `modal-img ${playing && embed ? "playing" : ""}` },
+          playing && embed
+            ? h("div", { className: "modal-video" }, embed.type === "video"
+                ? h(FileVideoPlayer, { src: embed.src, name: product.name, shareText: textoVideo, codigo: product.codigo, onBack: () => setPlaying(false) })
+                : h(React.Fragment, null, h("button", { className: "video-back", onClick: () => setPlaying(false) }, h(XSvg, { s: 13 }), " Imagen"), h("iframe", { src: embed.src, title: "Video del producto", allow: "autoplay; encrypted-media; fullscreen", allowFullScreen: true })))
+            : h(React.Fragment, null,
+                src ? h(LazyImage, { key: src, src, alt: product.name, codigo: "" })
+                  : h("div", { className: "img-fallback vit-sin" }, !embed && h(CameraSvg, { s: 34 }), !embed && h("span", null, "Todavía no tiene foto")),
+                embed && h("div", { className: "play-overlay", onClick: () => { anotarVideo(); setPlaying(true); } }, h("div", { className: "play-btn" }, h("div", { className: "play-circle" }, h(PlaySvg, { s: 26 })), h("span", { className: "play-label" }, "Ver video"))),
+                embed && h(BotonVideoWa, { src: embed.type === "video" ? embed.src : videoUrl, name: product.name, shareText: textoVideo, pill: true, esArchivo: embed.type === "video", codigo: product.codigo, precarga: true }))),
+        h("div", { className: "modal-info" },
+          h("div", { className: "pcard-eti" }, nombreLista),
+          h("h3", { className: "pcard-name" }, product.name),
+          product.detalle && h("p", { className: "pcard-det" }, product.detalle),
+          h("p", { className: "vit-nota" }, "No se vende por separado: no tiene precio ni puntos."),
+          verTodo && (!src || !embed) && h("div", { className: "vit-pend" },
+            h("p", null, !src && !embed ? h(React.Fragment, null, h("strong", null, "Solo tú lo ves por ahora."), " Los asesores lo verán cuando tenga foto o video.") : !embed ? "Todavía no tiene video." : "Todavía no tiene foto."),
+            h("div", { className: "vit-pend-btns" },
+              !src && h("button", { type: "button", onClick: () => onAdmin("imagenes") }, h(CameraSvg, { s: 16 }), "Subir foto"),
+              !embed && h("button", { type: "button", onClick: () => onAdmin("videos") }, h(PlaySvg, { s: 15 }), "Subir video")),
+            h("span", { className: "vit-pend-nota" }, "Se suben en el panel, con el botón «", dondeSubir, "»."))))));
+  };
   // ---- Recorrido guiado: se abre con «Ver tutorial» (ya no arranca solo la primera vez: Nelson, 20/11/2026).
   // Oscurece la pantalla, deja a la vista una parte, la explica y sigue con «Siguiente». Cada paso prepara antes
   // la pantalla (abre la ficha de un producto, toca Crédito, sube la inicial…) y, si esa parte no existe, se salta.
@@ -2739,7 +2848,7 @@
           h("span", { className: "sim-name" }, h("strong", null, nombreVisible(e.nombre)), " ", describirEvento(e)),
           h("span", { className: "act-hora" }, fechaCorta(e.cuando)))))));
   };
-  var AdminPanel = ({ open, config, setConfig, saveState, sbReady: sbReady2, productos, listas, onSaveNow, onClose }) => {
+  var AdminPanel = ({ open, config, setConfig, saveState, sbReady: sbReady2, productos, listas, irA, onSaveNow, onClose }) => {
     const [isAdmin, setIsAdmin] = useState(false);
     const [pass, setPass] = useState("");
     const [passErr, setPassErr] = useState("");
@@ -2935,6 +3044,24 @@
     useEffect(() => {
       if (filtros.length && !filtros.some((f) => f.key === catFilter)) setCatFilter(filtros[0].key);
     }, [filtros, catFilter]);
+    // Desde la ficha de un adicional («Subir foto», «Subir video») el panel abre en su pestaña y con su filtro
+    useEffect(() => {
+      if (open && irA) { setTab(irA.tab); setCatFilter(irA.filtro); }
+    }, [open, irA]);
+    // El filtro elegido queda a la vista en su barra (son muchos y se van de costado). Al llegar desde un adicional, la
+    // barra sube además hasta arriba, con sus productos debajo.
+    const saltoHecho = useRef(0);
+    useEffect(() => {
+      if (!open || !isAdmin) return;
+      const t = setTimeout(() => {
+        const chip = document.querySelector(".admin-catbtn.on"), barra = chip && chip.parentNode;
+        if (!chip || !barra) return;
+        barra.scrollLeft += chip.getBoundingClientRect().left - barra.getBoundingClientRect().left - (barra.clientWidth - chip.offsetWidth) / 2;
+        if (irA && saltoHecho.current !== irA.n && catFilter === irA.filtro && tab === irA.tab) { saltoHecho.current = irA.n; try { barra.scrollIntoView({ block: "start" }); } catch (e) {} }
+      }, 60);
+      return () => clearTimeout(t);
+    }, [open, isAdmin, tab, catFilter, irA]);
+    const notaVitrina = catFilter === "lista:vitrina" && h("p", { className: "admin-note" }, "Estos productos no se venden: no llevan precio ni puntos. Los asesores ven cada uno cuando ya tiene su foto o su video.");
     const prods = useMemo(() => {
       const vistos = new Set();
       const out = [];
@@ -2952,7 +3079,7 @@
     return h("div", { className: `admin-overlay ${open ? "show" : ""}` }, h("div", { className: "admin-box" }, h("div", { className: "admin-head" }, h("div", { className: "admin-head-title" }, h(LockSvg, { s: 18 }), h("span", null, "Panel de Administraci\xF3n")), h("button", { className: "cart-close", onClick: onClose }, h(XSvg, { s: 18 }))), !isAdmin ? h("div", { className: "admin-login" }, h(LockSvg, { s: 34 }), h("h3", null, "Ingresa la clave"), h("input", { type: "password", value: pass, onChange: (e) => {
       setPass(e.target.value);
       setPassErr("");
-    }, onKeyDown: (e) => e.key === "Enter" && login(), placeholder: "Clave de administrador", autoFocus: true }), passErr && h("span", { className: "admin-login-err" }, passErr), h("button", { className: "admin-btn-main", onClick: login }, "Ingresar")) : h(React.Fragment, null, h("div", { className: "admin-tabs" }, h("button", { className: `admin-tab ${tab === "imagenes" ? "on" : ""}`, onClick: () => setTab("imagenes") }, "Im\xE1genes"), h("button", { className: `admin-tab ${tab === "videos" ? "on" : ""}`, onClick: () => setTab("videos") }, "Videos"), h("button", { className: `admin-tab ${tab === "bono" ? "on" : ""}`, onClick: () => setTab("bono") }, "Puntaje extra"), h("button", { className: `admin-tab ${tab === "premios" ? "on" : ""}`, onClick: () => setTab("premios") }, "Premios"), h("button", { className: `admin-tab ${tab === "sinonimos" ? "on" : ""}`, onClick: () => setTab("sinonimos") }, "B\xFAsqueda"), h("button", { className: `admin-tab ${tab === "asesores" ? "on" : ""}`, onClick: () => setTab("asesores") }, "Asesores"), h("button", { className: `admin-tab ${tab === "actividad" ? "on" : ""}`, onClick: () => setTab("actividad") }, "Estad\xEDsticas")), h("div", { className: "admin-body" }, !sbReady2 && h("div", { className: "info-banner orange", style: { marginBottom: 12 } }, h(AlertSvg, null), h("span", null, "Modo local: edita ", h("strong", null, "SUPABASE_URL"), " y ", h("strong", null, "SUPABASE_ANON_KEY"), " al inicio del archivo para que los cambios se publiquen a TODOS los visitantes. Por ahora se guardan solo en este equipo.")), tab === "imagenes" ? h(React.Fragment, null, h("p", { className: "admin-note" }, "Sube la ", h("strong", null, "foto"), " de cada producto (recomendado: asi sale bien en las capturas para compartir) o pega un link. Maximo 10 MB."), h("div", { className: "admin-lote" }, h("label", { className: `admin-upbtn lote ${lote.activo ? "busy" : ""}` }, lote.activo ? "Subiendo " + lote.hechas + " de " + lote.total + "\u2026" : "Subir muchas fotos de una vez", h("input", { type: "file", accept: "image/*", multiple: true, disabled: lote.activo, onChange: (e) => { subirLote(e.target.files); e.target.value = ""; } })), h("span", { className: "admin-lote-hint" }, "Elige todas las fotos juntas. Cada una se asigna sola al producto por el codigo que lleva en el nombre del archivo (ejemplo ", h("strong", null, "382000.webp"), ").")), lote.msg && h("div", { className: "info-banner blue", style: { marginBottom: 10 } }, h(InfoSvg, null), h("span", null, lote.msg)), upErr && h("div", { className: "info-banner red", style: { marginBottom: 10 } }, h(AlertSvg, null), h("span", null, upErr)), repMsg && h("div", { className: "info-banner blue", style: { marginBottom: 10 } }, h(InfoSvg, null), h("span", null, repMsg)), h("div", { className: "admin-catbar" }, filtros.map((c) => h("button", { key: c.key, className: `admin-catbtn ${catFilter === c.key ? "on" : ""}`, onClick: () => setCatFilter(c.key) }, c.label))), prods.map((p) => {
+    }, onKeyDown: (e) => e.key === "Enter" && login(), placeholder: "Clave de administrador", autoFocus: true }), passErr && h("span", { className: "admin-login-err" }, passErr), h("button", { className: "admin-btn-main", onClick: login }, "Ingresar")) : h(React.Fragment, null, h("div", { className: "admin-tabs" }, h("button", { className: `admin-tab ${tab === "imagenes" ? "on" : ""}`, onClick: () => setTab("imagenes") }, "Im\xE1genes"), h("button", { className: `admin-tab ${tab === "videos" ? "on" : ""}`, onClick: () => setTab("videos") }, "Videos"), h("button", { className: `admin-tab ${tab === "bono" ? "on" : ""}`, onClick: () => setTab("bono") }, "Puntaje extra"), h("button", { className: `admin-tab ${tab === "premios" ? "on" : ""}`, onClick: () => setTab("premios") }, "Premios"), h("button", { className: `admin-tab ${tab === "sinonimos" ? "on" : ""}`, onClick: () => setTab("sinonimos") }, "B\xFAsqueda"), h("button", { className: `admin-tab ${tab === "asesores" ? "on" : ""}`, onClick: () => setTab("asesores") }, "Asesores"), h("button", { className: `admin-tab ${tab === "actividad" ? "on" : ""}`, onClick: () => setTab("actividad") }, "Estad\xEDsticas")), h("div", { className: "admin-body" }, !sbReady2 && h("div", { className: "info-banner orange", style: { marginBottom: 12 } }, h(AlertSvg, null), h("span", null, "Modo local: edita ", h("strong", null, "SUPABASE_URL"), " y ", h("strong", null, "SUPABASE_ANON_KEY"), " al inicio del archivo para que los cambios se publiquen a TODOS los visitantes. Por ahora se guardan solo en este equipo.")), tab === "imagenes" ? h(React.Fragment, null, h("p", { className: "admin-note" }, "Sube la ", h("strong", null, "foto"), " de cada producto (recomendado: asi sale bien en las capturas para compartir) o pega un link. Maximo 10 MB."), h("div", { className: "admin-lote" }, h("label", { className: `admin-upbtn lote ${lote.activo ? "busy" : ""}` }, lote.activo ? "Subiendo " + lote.hechas + " de " + lote.total + "\u2026" : "Subir muchas fotos de una vez", h("input", { type: "file", accept: "image/*", multiple: true, disabled: lote.activo, onChange: (e) => { subirLote(e.target.files); e.target.value = ""; } })), h("span", { className: "admin-lote-hint" }, "Elige todas las fotos juntas. Cada una se asigna sola al producto por el codigo que lleva en el nombre del archivo (ejemplo ", h("strong", null, "382000.webp"), ").")), lote.msg && h("div", { className: "info-banner blue", style: { marginBottom: 10 } }, h(InfoSvg, null), h("span", null, lote.msg)), upErr && h("div", { className: "info-banner red", style: { marginBottom: 10 } }, h(AlertSvg, null), h("span", null, upErr)), repMsg && h("div", { className: "info-banner blue", style: { marginBottom: 10 } }, h(InfoSvg, null), h("span", null, repMsg)), h("div", { className: "admin-catbar" }, filtros.map((c) => h("button", { key: c.key, className: `admin-catbtn ${catFilter === c.key ? "on" : ""}`, onClick: () => setCatFilter(c.key) }, c.label))), notaVitrina, prods.map((p) => {
       const cur = config.imagenes[p.codigo] || "";
       const up = uploadingCode === "img-" + p.codigo;
       return h("div", { key: p.codigo, className: "admin-imgrow" }, h("div", { className: "admin-imgthumb" }, cur || p.imagenBase ? h("img", { key: cur || p.imagenBase, src: cur || p.imagenBase, alt: "", onError: (e) => {
@@ -2962,7 +3089,7 @@
         onPickImage(p.codigo, f);
         e.target.value = "";
       } })), cur && h("button", { className: "admin-rmbtn", onClick: () => setImagen(p.codigo, "") }, "Quitar")), h("input", { key: cur, type: "url", defaultValue: cur, placeholder: "o pega un link (https://...)", onBlur: (e) => setImagen(p.codigo, e.target.value.trim()), onKeyDown: (e) => e.key === "Enter" && e.target.blur() }), p.esRepuesto && h("div", { className: "admin-repprecio" }, h("span", { className: "admin-repasesor" }, "Asesor ", formatMoney(p.precioAsesor)), h("label", null, "Precio cliente", h("input", { type: "number", inputMode: "decimal", defaultValue: repPrecio[p.codigo] != null ? repPrecio[p.codigo] : p.precioCliente, onBlur: (e) => guardarPrecioRepuesto(p.codigo, e.target.value), onKeyDown: (e) => e.key === "Enter" && e.target.blur() })), h("button", { className: "admin-rmbtn", onClick: () => guardarPrecioRepuesto(p.codigo, "") }, "Usar factor")), p.esServicio && h(ServicioPrecioAdmin, { codigo: p.codigo, precio: p.precioCliente, asesor: p.precioAsesorServ, onMsg: setRepMsg })));
-    })) : tab === "videos" ? h(React.Fragment, null, h("p", { className: "admin-note" }, "Sube el ", h("strong", null, "video MP4"), " de cada producto (asi los asesores pueden descargarlo y enviarlo por WhatsApp). Maximo 50 MB. Tambien puedes pegar un link de YouTube, pero ese queda solo para ver. Si un video pesa mucho para bajarlo con datos, aqu\xED se avisa antes de subirlo."), avisoPeso && h(AvisoPesoVideo, { aviso: avisoPeso, onCancelar: () => setAvisoPeso(null), onSubir: () => { const a = avisoPeso; setAvisoPeso(null); subirVideo(a.codigo, a.file); } }), h("div", { className: "admin-textorow" }, h("label", null, "Mensaje que acompa\xF1a al video en WhatsApp", h("textarea", { rows: 3, defaultValue: (config.textos && config.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT, onBlur: (e) => setConfig((c) => ({ ...c, textos: { ...c.textos || {}, videoWhatsapp: e.target.value } })) })), h("span", { className: "admin-textohint" }, "Usa ", h("strong", null, "{producto}"), " donde quieras que aparezca el nombre.")), upErr && h("div", { className: "info-banner red", style: { marginBottom: 10 } }, h(AlertSvg, null), h("span", null, upErr)), h("div", { className: "admin-catbar" }, filtros.map((c) => h("button", { key: c.key, className: `admin-catbtn ${catFilter === c.key ? "on" : ""}`, onClick: () => setCatFilter(c.key) }, c.label))), prods.map((p) => {
+    })) : tab === "videos" ? h(React.Fragment, null, h("p", { className: "admin-note" }, "Sube el ", h("strong", null, "video MP4"), " de cada producto (asi los asesores pueden descargarlo y enviarlo por WhatsApp). Maximo 50 MB. Tambien puedes pegar un link de YouTube, pero ese queda solo para ver. Si un video pesa mucho para bajarlo con datos, aqu\xED se avisa antes de subirlo."), avisoPeso && h(AvisoPesoVideo, { aviso: avisoPeso, onCancelar: () => setAvisoPeso(null), onSubir: () => { const a = avisoPeso; setAvisoPeso(null); subirVideo(a.codigo, a.file); } }), h("div", { className: "admin-textorow" }, h("label", null, "Mensaje que acompa\xF1a al video en WhatsApp", h("textarea", { rows: 3, defaultValue: (config.textos && config.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT, onBlur: (e) => setConfig((c) => ({ ...c, textos: { ...c.textos || {}, videoWhatsapp: e.target.value } })) })), h("span", { className: "admin-textohint" }, "Usa ", h("strong", null, "{producto}"), " donde quieras que aparezca el nombre.")), upErr && h("div", { className: "info-banner red", style: { marginBottom: 10 } }, h(AlertSvg, null), h("span", null, upErr)), h("div", { className: "admin-catbar" }, filtros.map((c) => h("button", { key: c.key, className: `admin-catbtn ${catFilter === c.key ? "on" : ""}`, onClick: () => setCatFilter(c.key) }, c.label))), notaVitrina, prods.map((p) => {
       const cur = config.videos[p.codigo] || "";
       const isFile = /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(cur) || cur.includes("/storage/v1/object/public/videos/");
       const up = uploadingCode === p.codigo, rev = revisandoCode === p.codigo;
@@ -4087,6 +4214,22 @@
         .ayuda-opera-btns button{flex:1 1 130px;min-height:44px;padding:0 10px;border-radius:var(--rs);font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
         .ayuda-opera-chrome{background:var(--blue);color:#fff;border:none}
         .ayuda-opera-otro{background:var(--card);color:var(--tinta);border:1.5px solid var(--border)}
+        /* ===== Productos adicionales («vitrina», 22/12/2026, lo pidió Nelson): los que no se venden, con su foto y su video. Sin precios ni puntos. ===== */
+        .tile.vit .tile-name{padding-bottom:9px}
+        .tile.vit .tile-btn{margin-top:auto}
+        .tile-vid{position:absolute;left:8px;bottom:8px;z-index:6;display:flex;align-items:center;gap:3px;padding:4px 10px 4px 7px;border-radius:100px;background:rgba(15,23,42,.8);color:#fff;font-size:12.5px;font-weight:700;line-height:1.1}
+        .vit-sin{gap:6px;font-size:13px;font-weight:600;text-align:center;padding:10px}
+        .vit-falta{align-self:flex-start;margin:-2px 11px 9px;padding:3px 9px;border-radius:100px;background:var(--amberL);border:1px solid var(--amberB);color:var(--amberD);font-size:12.5px;font-weight:700;line-height:1.3}
+        .tile.vit.falta .tile-btn{background:var(--card);color:var(--blueD);box-shadow:inset 0 0 0 1.5px var(--blueB)}
+        .modal-box.vit .modal-img{background:#fff}
+        .modal-box.vit .modal-img.playing{height:clamp(250px,58vh,460px);background:#000}
+        .modal-box.vit .modal-info{padding:13px 15px 18px}
+        .modal-box.vit .pcard-name{font-size:18px}
+        .vit-nota{font-size:14px;color:var(--muted);line-height:1.45;margin-top:6px}
+        .vit-pend{margin-top:13px;padding:11px 12px;border-radius:12px;background:var(--amberL);border:1px solid var(--amberB);color:var(--amberD);font-size:14px;line-height:1.45}
+        .vit-pend-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+        .vit-pend-btns button{flex:1 1 130px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:none;border-radius:var(--rs);background:var(--blue);color:#fff;font-size:14.5px;font-weight:700;font-family:inherit;cursor:pointer}
+        .vit-pend-nota{display:block;margin-top:8px;font-size:13px}
       `;
   (function () {
     try {
@@ -4122,10 +4265,16 @@
     // Vista completa (Tienda en L\xEDnea, simulador de puntos y buscador maestro): solo quien la base marca. Los dem\xE1s ven Lista General, especiales, Repuestos y Servicios.
     const completa = !!(sesion && sesion.completa);
     sesionQuien = sesion;
-    const catalogo = useMemo(() => completa ? catalogoTodo : Object.assign({}, catalogoTodo, {
-      listas: (catalogoTodo.listas || []).filter((l) => LISTAS_VISTA_COMPLETA.indexOf(l.key) < 0),
-      productos: (catalogoTodo.productos || []).filter((p) => LISTAS_VISTA_COMPLETA.indexOf(p.lista) < 0)
-    }), [catalogoTodo, completa]);
+    // Un producto adicional («vitrina») sale para los asesores cuando ya tiene foto o video, y su botón en el menú cuando
+    // hay al menos uno; con vista completa se ven todos, para ir completándolos.
+    const catalogo = useMemo(() => {
+      if (completa) return catalogoTodo;
+      const productos = (catalogoTodo.productos || []).filter((p) => LISTAS_VISTA_COMPLETA.indexOf(p.lista) < 0 && (!p.esVitrina || vitrinaLista(p, adminConfig.imagenes, adminConfig.videos)));
+      const hayVitrina = productos.some((p) => p.esVitrina);
+      return Object.assign({}, catalogoTodo, { listas: (catalogoTodo.listas || []).filter((l) => LISTAS_VISTA_COMPLETA.indexOf(l.key) < 0 && (!l.vitrina || hayVitrina)), productos });
+    }, [catalogoTodo, completa, adminConfig.imagenes, adminConfig.videos]);
+    // el nombre de la página de adicionales viene de la base: Estadísticas la nombra igual
+    useEffect(() => { const v = (catalogoTodo.listas || []).find((l) => l.vitrina); if (v && v.labelCorto) ETIQUETA_CORTA.vitrina = v.labelCorto; }, [catalogoTodo.listas]);
     useEffect(() => {
       let vivo = true, espera = null, intento = 0;
       const tk = leerTok(SESION_KEY);
@@ -4168,6 +4317,8 @@
     const [promosOpen, setPromosOpen] = useState(false);
     const [cuentaOpen, setCuentaOpen] = useState(false);
     const [tour, setTour] = useState(null);
+    const [videoAlAbrir, setVideoAlAbrir] = useState(false);   // la ficha de un adicional se abrió con «Ver video»: arranca con el video
+    const [adminIr, setAdminIr] = useState(null);              // el panel abre en una pestaña y un filtro (subir la foto o el video de un adicional)
     // Cerrar sesi\xF3n: este equipo deja de recordar a la persona; para volver a entrar escribe su DNI
     const salir = () => {
       rastrear("sesion_fin", {});
@@ -4422,14 +4573,18 @@
       const total = (bonoInfo.porcentaje || 0) + extra;
       return { activo: total > 0, porcentaje: total, base: bonoInfo.porcentaje || 0, extra };
     }, [adminConfig.bonosExtra, bonoInfo]);
-    const openProduct = (id) => {
+    const openProduct = (id, conVideo) => {
       const p = (catalogo.productos || []).find((x) => x.id === id);
-      if (p) rastrear("ver_producto", { lista: p.lista, codigo: p.codigo, nombre: p.name, precio: p.cashPrice });
+      if (p) rastrear("ver_producto", p.esVitrina ? { lista: p.lista, codigo: p.codigo, nombre: p.name } : { lista: p.lista, codigo: p.codigo, nombre: p.name, precio: p.cashPrice });
+      setVideoAlAbrir(conVideo === true);
       openProductRaw(id);
     };
+    const subirDeVitrina = (tab) => { setSelectedId(null); setAdminIr({ tab, filtro: "lista:vitrina", n: Date.now() }); setAdminOpen(true); };
     useEffect(() => { if (sesion && activeLista) rastrear("ver_lista", { lista: activeLista }); }, [activeLista, sesion]);
     const bonoActivoLista = bonoDe(activeLista);
-    const renderTile = (p) => h(ProductTile, { key: p.id, product: p, cartQty: cartQtyOf(p.id), onOpen: openProduct, imageOverrides: overrides });
+    const renderTile = (p) => p.esVitrina
+      ? h(VitrinaTile, { key: p.id, product: p, onOpen: openProduct, imageOverrides: overrides, videoLinks: videos })
+      : h(ProductTile, { key: p.id, product: p, cartQty: cartQtyOf(p.id), onOpen: openProduct, imageOverrides: overrides });
     // ---- Recorrido guiado: los pasos se arman al empezar. Recorre un producto de la Lista General con video y crédito,
     // una promoción vigente, un repuesto y los servicios.
     const armarTour = () => {
@@ -4576,7 +4731,7 @@
       setSimOpen(false);
       setPromosOpen(false);
       closeSearch();
-    }, title: l.label }, h("span", { className: "lista-nom" }, l.labelCorto || l.label), l.especial && h("span", { className: "lista-esp" }, h("b", null, "Especial"), l.hasta ? " " : null, l.hasta ? h("i", null, "hasta ", diaMesCorto(l.hasta)) : null))))), h("div", { className: "nav-medio", ref: medioRef }, completa && !isSearching && h("div", { className: "acciones-row" }, listaActual && !listaActual.sinPuntos && h("button", { className: "accion-btn", onClick: () => { rastrear("simulador", { lista: activeLista }); setSimOpen(true); } }, h(SparkSvg, null), " Simulador de puntos"), h("button", { className: "accion-btn", onClick: () => { rastrear("comparador", { lista: activeLista }); setPromosOpen(true); } }, h(SearchSvg, { s: 15 }), " Buscador maestro")), listaActual && listaActual.aviso && !isSearching && h("div", { className: "info-banner orange aviso-lista" }, h(InfoSvg, null), h("span", null, listaActual.aviso))), h("div", { className: `sticky-nav ${pasado ? "pegado" : ""}`, style: { top: cabFija + altoMenu } }, h("div", { className: "nav-row" }, h("div", { className: "search-bar" }, h(SearchSvg, { s: 17 }), h("input", { type: "text", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), placeholder: vistaCat ? (activeLista === "servicios" ? "Buscar servicio…" : "Buscar repuesto: nombre o c\xF3digo…") : "Buscar producto: nombre, c\xF3digo o N\xB0..." }), searchQuery && h("button", { className: "search-clear", onClick: () => setSearchQuery(""), title: "Limpiar b\xFAsqueda" }, h(XSvg, { s: 14 }))), usaSecciones && !isSearching && h("div", { className: "nav-tabs" }, secciones.map((c) => h("button", { key: c.key, className: `nav-tab ${activeCat === c.key ? "active" : ""}`, onClick: () => scrollToCat(c.key) }, c.label))))), catalogoState === "loading" ? h("div", { className: "empty-state" }, h("p", null, "Cargando lista de precios\u2026")) : catalogoState === "error" ? h("div", { className: "empty-state" }, h("p", null, "No se pudo cargar la lista de precios."), h("span", { style: { fontSize: 13, color: "#9ca3af" } }, "Revisa tu conexi\xF3n y vuelve a intentar.")) : isSearching ? h(React.Fragment, null, h("div", { className: "results-info" }, searchResults.length, " resultado", searchResults.length !== 1 ? "s" : "", ' para "', searchQuery, '"'), searchResults.length > 0 ? (vistaCat ? h("div", { className: "filas" }, searchResults.map((p) => h(FilaCatalogo, { key: p.id, p, etiqueta: p.lista === activeLista ? p.catRaw + (p.sub ? " \xB7 " + p.sub : "") : "", externo: p.lista !== activeLista, listaNombre: etiquetaLista(p.lista), onOpen: openProduct, imageOverrides: overrides }))) : h("div", { className: "grid" }, searchResults.map(renderTile))) : h("div", { className: "empty-state" }, h("p", null, 'No se encontr\xF3 "', searchQuery, '"'), h("span", { style: { fontSize: 13, color: "#9ca3af" } }, "Prueba con otro nombre o el c\xF3digo del producto."))) : vistaCat ? (vistaCat.secciones.length === 0 ? h("div", { className: "empty-state" }, h("p", null, "Esta lista no tiene productos vigentes.")) : h("div", { className: "cat-wrap" }, vistaCat.secciones.filter((x) => activeCat === TODAS_KEY || x.chip === activeCat).map((x) => h(SeccionCatalogo, { key: x.key, s: x, conFamilia: activeCat === TODAS_KEY, etiquetaLista, onOpen: openProduct, imageOverrides: overrides })))) : !usaSecciones ? productosLista.length === 0 ? h("div", { className: "empty-state" }, h("p", null, "Esta lista no tiene productos vigentes.")) : h("div", { className: "grid" }, productosLista.map(renderTile)) : (() => {
+    }, title: l.label }, h("span", { className: "lista-nom" }, l.labelCorto || l.label), l.especial && h("span", { className: "lista-esp" }, h("b", null, "Especial"), l.hasta ? " " : null, l.hasta ? h("i", null, "hasta ", diaMesCorto(l.hasta)) : null))))), h("div", { className: "nav-medio", ref: medioRef }, completa && !isSearching && h("div", { className: "acciones-row" }, listaActual && !listaActual.sinPuntos && h("button", { className: "accion-btn", onClick: () => { rastrear("simulador", { lista: activeLista }); setSimOpen(true); } }, h(SparkSvg, null), " Simulador de puntos"), h("button", { className: "accion-btn", onClick: () => { rastrear("comparador", { lista: activeLista }); setPromosOpen(true); } }, h(SearchSvg, { s: 15 }), " Buscador maestro")), listaActual && listaActual.aviso && !isSearching && h("div", { className: "info-banner orange aviso-lista" }, h(InfoSvg, null), h("span", null, listaActual.aviso))), h("div", { className: `sticky-nav ${pasado ? "pegado" : ""}`, style: { top: cabFija + altoMenu } }, h("div", { className: "nav-row" }, h("div", { className: "search-bar" }, h(SearchSvg, { s: 17 }), h("input", { type: "text", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), placeholder: vistaCat ? (activeLista === "servicios" ? "Buscar servicio…" : "Buscar repuesto: nombre o c\xF3digo…") : listaActual && listaActual.vitrina ? "Buscar por nombre…" : "Buscar producto: nombre, c\xF3digo o N\xB0..." }), searchQuery && h("button", { className: "search-clear", onClick: () => setSearchQuery(""), title: "Limpiar b\xFAsqueda" }, h(XSvg, { s: 14 }))), usaSecciones && !isSearching && h("div", { className: "nav-tabs" }, secciones.map((c) => h("button", { key: c.key, className: `nav-tab ${activeCat === c.key ? "active" : ""}`, onClick: () => scrollToCat(c.key) }, c.label))))), catalogoState === "loading" ? h("div", { className: "empty-state" }, h("p", null, "Cargando lista de precios\u2026")) : catalogoState === "error" ? h("div", { className: "empty-state" }, h("p", null, "No se pudo cargar la lista de precios."), h("span", { style: { fontSize: 13, color: "#9ca3af" } }, "Revisa tu conexi\xF3n y vuelve a intentar.")) : isSearching ? h(React.Fragment, null, h("div", { className: "results-info" }, searchResults.length, " resultado", searchResults.length !== 1 ? "s" : "", ' para "', searchQuery, '"'), searchResults.length > 0 ? (vistaCat ? h("div", { className: "filas" }, searchResults.map((p) => h(FilaCatalogo, { key: p.id, p, etiqueta: p.lista === activeLista ? p.catRaw + (p.sub ? " \xB7 " + p.sub : "") : "", externo: p.lista !== activeLista, listaNombre: etiquetaLista(p.lista), onOpen: openProduct, imageOverrides: overrides }))) : h("div", { className: "grid" }, searchResults.map(renderTile))) : h("div", { className: "empty-state" }, h("p", null, 'No se encontr\xF3 "', searchQuery, '"'), h("span", { style: { fontSize: 13, color: "#9ca3af" } }, "Prueba con otro nombre o el c\xF3digo del producto."))) : vistaCat ? (vistaCat.secciones.length === 0 ? h("div", { className: "empty-state" }, h("p", null, "Esta lista no tiene productos vigentes.")) : h("div", { className: "cat-wrap" }, vistaCat.secciones.filter((x) => activeCat === TODAS_KEY || x.chip === activeCat).map((x) => h(SeccionCatalogo, { key: x.key, s: x, conFamilia: activeCat === TODAS_KEY, etiquetaLista, onOpen: openProduct, imageOverrides: overrides })))) : !usaSecciones ? productosLista.length === 0 ? h("div", { className: "empty-state" }, h("p", null, "Esta lista no tiene productos vigentes.")) : h("div", { className: "grid" }, productosLista.map(renderTile)) : (() => {
       const sec = secciones.find((s) => s.key === activeCat) || secciones[0];
       return h(React.Fragment, null, h("div", { className: "cat-header" }, h("span", { className: "cat-dot", style: { background: sec.color } }), h("h2", null, sec.label), h("span", { className: "cat-count" }, sec.products.length)), h("div", { className: "grid" }, sec.products.map(renderTile)));
     })()), promosOpen && h(ComparadorPromos, { listas, productos: catalogo.productos, piezas: catalogo.piezas, onClose: () => setPromosOpen(false), onIr: (p) => {
@@ -4586,15 +4741,16 @@
       setActiveLista(p.lista);
       setActiveCat(TODAS_KEY);
       openProduct(p.id);
-    } }), simOpen && listaActual && h(SimuladorPuntos, { lista: listaActual, productos: productosLista, bono: bonoActivoLista.porcentaje || 0, onClose: () => setSimOpen(false) }), selectedProduct && h(ProductModal, { key: selectedProduct.id, product: selectedProduct, bonoInfo: bonoDe(selectedProduct.lista), cartQty: 0, imageOverrides: overrides, videoLinks: videos, metas: adminConfig.metas, reglasLista: listas.find((l) => l.key === selectedProduct.lista) || null, notaGrupo: notaDe(selectedProduct), equipo: equipoDe(selectedProduct), textoVideo: ((adminConfig.mensajes && adminConfig.mensajes[selectedProduct.codigo]) || (adminConfig.textos && adminConfig.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT).replace(/\{producto\}/g, selectedProduct.name), onAdd: () => {
+    } }), simOpen && listaActual && h(SimuladorPuntos, { lista: listaActual, productos: productosLista, bono: bonoActivoLista.porcentaje || 0, onClose: () => setSimOpen(false) }), selectedProduct && selectedProduct.esVitrina && h(VitrinaModal, { key: selectedProduct.id, product: selectedProduct, lista: listas.find((l) => l.key === selectedProduct.lista) || null, imageOverrides: overrides, videoLinks: videos, autoVideo: videoAlAbrir, verTodo: completa, onAdmin: subirDeVitrina, textoVideo: ((adminConfig.mensajes && adminConfig.mensajes[selectedProduct.codigo]) || (adminConfig.textos && adminConfig.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT).replace(/\{producto\}/g, selectedProduct.name), onClose: () => setSelectedId(null) }), selectedProduct && !selectedProduct.esVitrina && h(ProductModal, { key: selectedProduct.id, product: selectedProduct, bonoInfo: bonoDe(selectedProduct.lista), cartQty: 0, imageOverrides: overrides, videoLinks: videos, metas: adminConfig.metas, reglasLista: listas.find((l) => l.key === selectedProduct.lista) || null, notaGrupo: notaDe(selectedProduct), equipo: equipoDe(selectedProduct), textoVideo: ((adminConfig.mensajes && adminConfig.mensajes[selectedProduct.codigo]) || (adminConfig.textos && adminConfig.textos.videoWhatsapp) || TEXTO_VIDEO_DEFAULT).replace(/\{producto\}/g, selectedProduct.name), onAdd: () => {
     }, onSub: () => {
     }, onRemove: () => {
     }, onViewCart: () => {
     }, onClose: () => setSelectedId(null) }), h(AdminPanel, { open: adminOpen, config: adminConfig, setConfig: (u) => {
       adminTouched.current = true;
       setAdminConfig(u);
-    }, saveState, sbReady, productos: catalogoTodo.productos, listas: catalogoTodo.listas, onSaveNow: saveNow, onClose: () => {
+    }, saveState, sbReady, productos: catalogoTodo.productos, listas: catalogoTodo.listas, irA: adminIr, onSaveNow: saveNow, onClose: () => {
       setAdminOpen(false);
+      setAdminIr(null);
       try {
         if (/admin/i.test(location.pathname + location.hash)) history.replaceState(null, "", "/");
       } catch (e) {

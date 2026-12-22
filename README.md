@@ -1,7 +1,8 @@
 # Precios y Promociones · Rena Ware Perú
 
 El portal de precios del equipo: Lista General, Tienda en Línea, los especiales
-del período, **Repuestos** y **Servicios**, más el buscador maestro y el
+del período, **Repuestos** y **Servicios**, más los **productos adicionales**
+(los que no se venden: solo su foto y su video), el buscador maestro y el
 simulador de puntos. Cada producto muestra el precio al cliente y el del asesor,
 las cuotas, el puntaje, la ganancia de la venta y la del equipo, y se comparte
 como cotización o como video por WhatsApp.
@@ -49,6 +50,9 @@ validan la sesión.
   generaciones), en fila bajo el título con su nombre. `cot_grupos.fotos` es
   otra cosa: los modelos que atiende un servicio (las cuatro cocinas), y ahí las
   filas van sin foto propia.
+- **Productos adicionales**: fila `vitrina` de `site_config` (el nombre de la
+  página, su aviso y sus productos). Tampoco es una lista de `listas_precios`.
+  Ver «Productos adicionales».
 - **Fotos, videos, puntaje extra, premios, mensajes**: fila `rena-ware` de
   `site_config`, que se edita desde el panel de administración.
 - **Asesores**: la base del equipo. Se entra con el DNI (desde el 12/11/2026): la persona tiene que estar activa en la base del equipo con su DNI (el celular no hace falta). La pestaña dice a quién le falta el DNI y permite invitar, con DNI, a alguien que no está en el equipo.
@@ -81,6 +85,38 @@ confundirse con Navidad Mágica. Una lista nueva sale naranja hasta que se le
 den los suyos. El orden del menú es `ORDEN_LISTAS` y el nombre corto,
 `ETIQUETA_CORTA`; la carga de cada lista está en `sql/` (sin puntos ni valor
 comisionable).
+
+## Productos adicionales
+
+Los productos que no se venden: llegan con una promoción, de regalo o como
+premio (la Joyita 1 L, el Juego de Bowls, la tabla con cuchillo Santoku…). La
+página «Adicionales» es para **tener su foto y su video**: no muestra precios,
+cuotas, puntos ni cotización (lo pidió Nelson el 22/12/2026).
+
+- **No es una lista de precios.** En el código se llama `vitrina` (la clave
+  de la lista, `esVitrina`, los códigos `vt-…`). `adicionales` es otra cosa:
+  la lista de Rena Ware de productos con descuento que acompañan a un
+  especial.
+- **Datos**: fila `vitrina` de `site_config`: `nombre` (el botón del menú),
+  `titulo` (el nombre largo: es el filtro del panel), `nota` (el aviso de
+  arriba) e `items` (`codigo`, `orden`, `nombre`, `busca`, `detalle`, `foto`,
+  `activo`). Va aparte de la fila `rena-ware` porque el panel guarda esa fila
+  entera: un panel abierto con datos viejos no pisa la lista. Cómo agregar un
+  producto, cambiar el nombre de la página o esconder uno:
+  `sql/20261222_productos_adicionales.sql`.
+- **Foto y video**: se suben en Admin → Imágenes y Admin → Videos, con el
+  filtro «Productos adicionales», y quedan en la fila `rena-ware` con el
+  código del producto, como los de cualquier otro.
+- **Quién los ve**: el asesor ve cada producto cuando ya tiene foto o video,
+  y el botón del menú cuando hay al menos uno. Con vista completa se ven
+  todos; al que le falta algo, su ficha lo dice y lleva al panel («Subir
+  foto», «Subir video»), que abre en su pestaña y con su filtro.
+- **Mosaico y ficha**: `VitrinaTile` («Ver foto» o «Ver video»; este abre la
+  ficha con el video ya puesto) y `VitrinaModal` (la foto grande, «Ver video»
+  y «Enviar video», igual que en un producto con precio).
+- **Menú**: va después de las listas de precios y antes de Repuestos. Seis
+  botones caben en dos filas en el celular; con siete (vista completa y dos
+  especiales) son tres.
 
 ## Sesión
 
@@ -211,6 +247,9 @@ Las fotos tienen dos caminos y gana el primero que exista:
    suben desde **Admin → Imágenes**, al bucket público `imagenes`.
 2. `promociones/<codigo>.webp` de este repo (en servicios, `<foto>.webp`).
 
+Un producto adicional no tiene foto en el repo, salvo que su fila diga `foto`:
+vale la que se suba en el panel, con su código `vt-…`.
+
 ## Cambiar precios
 
 - **Lista general, tienda y especiales**: se cargan en la base desde la lista
@@ -227,7 +266,7 @@ valores comisionables. Los datos de `pruebas/datos.json` usan cifras inventadas.
 ## Pruebas
 
 ```
-node pruebas/prueba.js            # todo (unos 3 minutos; 636 verificaciones)
+node pruebas/prueba.js            # todo (unos 4 minutos; 709 verificaciones)
 SOLO=servicios node pruebas/prueba.js
 SOLO=inicial,cotizacion,video,permanencia node pruebas/prueba.js
 node pruebas/prueba.js capturas/  # además deja capturas

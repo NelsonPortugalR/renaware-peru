@@ -154,6 +154,10 @@ async function abrir(o) {
       if (tabla === "piezas") return json(mock.piezas);
       if (tabla === "cot_servicios") return mock.servicios ? json(mock.servicios.filter((s) => s.activo !== false)) : falta();
       if (tabla === "cot_grupos") return mock.grupos ? json(mock.grupos) : falta();
+      if (tabla === "site_config") {   // la página de productos adicionales: su fila («vitrina») se lee como un catálogo más
+        const id = String(u.searchParams.get("id") || "").replace(/^eq\./, "");
+        return json(id === "vitrina" && mock.vitrina ? [{ data: mock.vitrina }] : []);
+      }
       return json([]);
     }
     if (u.origin === SB && u.pathname.startsWith("/storage/") && /\/videos\//.test(u.pathname)) {   // un video de mentira, del tamaño y con la demora que pida la prueba
@@ -164,8 +168,9 @@ async function abrir(o) {
       return ruta.fulfill({ status: 200, contentType: "video/mp4", headers: { "access-control-allow-origin": "*" }, body: Buffer.alloc(vd.bytes || 200000, 7) });
     }
     if (u.origin === SB && u.pathname.startsWith("/storage/")) {
-      const cod = path.basename(u.pathname).split("-")[0];
-      for (const c of (o.fotos || [])) { const f = path.join(c, cod + ".webp"); if (fs.existsSync(f)) return archivo(f); }
+      // el archivo se llama <código>-<milisegundos>.<ext>; el código de un adicional lleva guiones («vt-juego-bowls»)
+      const base = path.basename(u.pathname), cods = [base.replace(/-\d{6,}(-\d+)?\.[a-z0-9]+$/i, ""), base.split("-")[0]];
+      for (const c of (o.fotos || [])) for (const cod of cods) { const f = path.join(c, cod + ".webp"); if (fs.existsSync(f)) return archivo(f); }
       return ruta.fulfill({ status: 404, body: "" });
     }
     if (u.origin === SB) return json({ ok: false }, 404);
